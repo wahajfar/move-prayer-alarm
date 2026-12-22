@@ -17,6 +17,19 @@ Prayer times are worked out on the watch from its location. No account, no inter
 
 Don't rely on it as your only alarm.
 
+## Install with an AI assistant
+
+Plug in your watch and paste this into an assistant that can run commands on your computer, such as Claude Code or Codex:
+
+```text
+Install Prayer Alarm on my watch from https://github.com/wahajfar/prayer-alarm
+Clone it, read AGENTS.md and follow it. Ask me before installing anything, and tell me when I need to do something on the watch.
+```
+
+It works best with a Forerunner 265 or 265S and a Mac. You will need a free Garmin account to download Garmin's tools. A chat assistant that can't run commands can still talk you through it.
+
+To do it yourself, follow the steps below.
+
 ## Garmin
 
 You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/) with the Forerunner 265 device files, and Java 17. `build.sh` is written for a Mac with Homebrew.
