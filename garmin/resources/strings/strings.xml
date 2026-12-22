@@ -1,8 +1,5 @@
 <strings>
     <string id="AppName">Prayer Alarm</string>
-    <string id="FajrAngleTitle">Fajr angle (ISNA 15, MWL 18)</string>
-    <string id="IshaAngleTitle">Isha angle (ISNA 15, MWL 17)</string>
-    <string id="AsrHanafiTitle">Hanafi Asr (later Asr)</string>
     <string id="LookTitle">Look</string>
     <string id="LookRing">Sand ring</string>
     <string id="LookHorizon">Horizon</string>
@@ -26,4 +23,18 @@
     <string id="Stop20">Walk 20 m</string>
     <string id="Stop50">Walk 50 m</string>
     <string id="StopSteps">30 steps, no GPS (indoors, saves battery)</string>
+    <string id="MethodTitle">Prayer time method</string>
+    <string id="Method0">ISNA (Fajr 15, Isha 15)</string>
+    <string id="Method1">Muslim World League (18, 17)</string>
+    <string id="Method2">Egypt (19.5, 17.5)</string>
+    <string id="Method3">Karachi (18, 18)</string>
+    <string id="Method4">Umm al-Qura (18.5, 90 min)</string>
+    <string id="Method5">Gulf (19.5, 90 min)</string>
+    <string id="Method6">Kuwait (18, 17.5)</string>
+    <string id="Method7">Qatar (18, 90 min)</string>
+    <string id="Method8">Singapore (20, 18)</string>
+    <string id="Method9">France, UOIF (12, 12)</string>
+    <string id="AsrTitle">Asr</string>
+    <string id="Asr0">Standard</string>
+    <string id="Asr1">Hanafi (later)</string>
 </strings>

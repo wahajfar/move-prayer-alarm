@@ -53,7 +53,7 @@ Then:
 
 For `install`, set the watch to System > USB Mode > MTP and replug it. Unplug it afterwards to load the app, which appears in the list under START.
 
-On the watch: START logs a prayer, DOWN shows the week, hold UP for settings.
+On the watch: START logs a prayer, DOWN shows the day's times and then the week, hold UP for settings. Under Each prayer you can switch off a prayer's alarm and move its time by up to 60 minutes to match your mosque.
 
 ## Apple Watch
 
@@ -69,7 +69,7 @@ Open the app at least once a day: Apple only lets it book the next alarm while i
 
 ## Prayer times
 
-The formulas are from [praytimes.org](https://praytimes.org), checked against [aladhan.com](https://aladhan.com/prayer-times-api). The defaults are ISNA (Fajr 15°, Isha 15°) with the standard Asr. You can change the angles and choose Hanafi Asr in the settings: in Garmin Connect for Garmin, on the watch for Apple. Compare them with your mosque's timetable first.
+The formulas are from [praytimes.org](https://praytimes.org), checked against [aladhan.com](https://aladhan.com/prayer-times-api). The defaults are ISNA (Fajr 15°, Isha 15°) with the standard Asr. On Garmin you can pick another method by name, on Apple Watch you set the angles, and both offer Hanafi Asr. The Umm al-Qura method doesn't add its extra 30 minutes to Isha in Ramadan. Compare them with your mosque's timetable first.
 
 The Quran and hadith reminders are short English renderings with their references. Corrections are welcome.
 

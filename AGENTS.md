@@ -24,7 +24,7 @@ If it fails:
 Then tell them:
 
 - The alarm only rings while the app is open. Closed, it can only ask to be opened.
-- START logs a prayer, DOWN shows the week, hold UP for settings.
+- START logs a prayer, DOWN shows the day's times and the week, hold UP for settings.
 - Do Not Disturb or muted alert tones can silence it.
 
 ## Apple Watch

@@ -5,6 +5,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Position;
+import Toybox.Sensor;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
@@ -54,6 +55,37 @@ function playSound(snd, beat, phrase) {
     }
     Attention.playTone({:toneProfile => tones});
     return snd < 2;
+}
+
+// Counts steps from the motion sensor as they happen: the watch's own count reaches apps in lumps of 10 or 20.
+class Stepper {
+    var count = 0;
+    var run = 0;     // steps in the current rhythm
+    var gap = 99;    // samples since the last step
+    var up = false;  // on the high side of a step
+    var slow = null; // average pull, about 1 G
+    var fast = 0.0;  // the pull with fast shaking, such as the alarm's own buzz, smoothed out
+
+    // One sample of total pull in milli-G, 25 a second.
+    // shortcut: the 60 milli-G bump that makes a step is not tuned on a real wrist; change it if walks count too low or high.
+    function add(g) {
+        if (slow == null) {
+            slow = g;
+            fast = g;
+        }
+        slow += (g - slow) * 0.04;
+        fast += (g - fast) * 0.35;
+        gap++;
+        if (up) {
+            up = fast > slow;
+        } else if (fast > slow + 60 && gap >= 7) { // no two steps within 0.28 s
+            up = true;
+            run = gap <= 38 ? run + 1 : 1; // 1.5 s without a step ends the rhythm
+            gap = 0;
+            // One bump is just an arm moving. The third in rhythm is walking, and counts the two before it.
+            count += run == 3 ? 3 : (run > 3 ? 1 : 0);
+        }
+    }
 }
 
 // Decides when you have walked off. Apart from the view so the tests can feed it fixes.
@@ -120,9 +152,10 @@ class AlarmView extends WatchUi.View {
     var toneUntil = 0;    // when the athan phrase playing now ends
     var phrase = 0;       // athan phrases played, to take the two in turn
     var metres = 10;      // this alarm's rule: metres to walk, 0 for steps only
+    var stepper = new Stepper();
     var stepGoal = NO_GPS_STEPS; // steps that stop this alarm when GPS can't
     var either = false;   // "10 m or 30 steps": the steps stop it even while GPS is measuring
-    var showWeek = false; // DOWN swaps the main screen for the week
+    var page = 0;         // DOWN goes round: 0 the main screen, 1 the day's times, 2 the week
 
     function initialize() {
         View.initialize();
@@ -194,7 +227,7 @@ class AlarmView extends WatchUi.View {
     // A short buzz as each urgency level starts, then every 10 min in the warning and every 2 min in the last call.
     function nudge(now) {
         var st = stage(now);
-        if (st == null || st < 1 || st > 3) {
+        if (st == null || st < 1 || st > 3 || !Prayer.rings(win[0])) {
             return;
         }
         if (st > buzzLevel || (st >= 2 && now - buzzAt >= (st == 2 ? 600 : 120))) {
@@ -207,6 +240,50 @@ class AlarmView extends WatchUi.View {
                 Attention.playTone(Attention.TONE_ALERT_HI);
             }
         }
+    }
+
+    // Runs a change to the prayer times. The last prayer logged and the last alarm walked off are remembered by their time,
+    // so both move along with it: otherwise a new method would end the streak or ring again.
+    function retime(change) {
+        var keys = ["prayed", "done"];
+        var was = [null, null];
+        for (var i = 0; i < 2; i++) {
+            var t = Application.Storage.getValue(keys[i]);
+            var p = t == null ? null : Prayer.find(t + 599, false);
+            was[i] = p != null && same(t, p[1]) ? p : null;
+        }
+        change.invoke();
+        for (var i = 0; i < 2; i++) {
+            var p = was[i] == null ? null : Prayer.scan(was[i][1] + 21600, false, was[i][0], was[i][0] + 1);
+            if (p != null) {
+                Application.Storage.setValue(keys[i], p[1]);
+            }
+        }
+        prayed = Application.Storage.getValue("prayed");
+        refresh();
+        WatchUi.requestUpdate();
+    }
+
+    // Prayer k in the settings: "5:52, +3 min, alarm on".
+    function about(k) {
+        var t = Prayer.on(dayOf(Time.now().value()) * 86400);
+        var a = Prayer.adjust()[k];
+        return (t == null || t[k] == null ? "--" : clock(t[k])) + (a == 0 ? "" : (a > 0 ? ", +" : ", ") + a + " min")
+            + (Prayer.rings(k) ? ", alarm on" : ", alarm off");
+    }
+
+    // The day's times for the list screen: [name, time, dot as in cells() or null, rings], with sunrise after Fajr.
+    function dayRows(now, today) {
+        var t = Prayer.on(today * 86400);
+        var dots = cells(now, today).slice(30, 35);
+        var rows = [];
+        for (var k = 0; k < 5; k++) {
+            rows.add([Prayer.NAMES[k], t[k] == null ? "--" : clock(t[k]), dots[k], Prayer.rings(k)]);
+            if (k == 0) {
+                rows.add(["Sunrise", t[5] == null ? "--" : clock(t[5]), null, true]);
+            }
+        }
+        return rows;
     }
 
     // A day number for the week screen: days since 1970 on the watch's clock.
@@ -295,19 +372,21 @@ class AlarmView extends WatchUi.View {
                 stop(false); // an hour in: give up, the reminder buzzes carry on
             } else {
                 rest(now, w);
-                if (w != null && w >= stepGoal && (either || bySteps(now, w))) {
+                if (w != null && liveSteps(w) >= stepGoal && (either || bySteps(now, w))) {
                     stop(true);
                 } else if (now >= buzzNext) {
                     buzz(now);
                 }
             }
         } else if (next != null && now >= next[1]) {
-            ring(next);
+            if (Prayer.rings(next[0])) {
+                ring(next);
+            }
             refresh();
         } else {
             if (next != null && !warm && next[1] - now <= 45) {
                 warm = true;
-                if (STOP_M[Application.Properties.getValue("Stop")] > 0) {
+                if (Prayer.rings(next[0]) && STOP_M[Application.Properties.getValue("Stop")] > 0) {
                     gps(); // a head start, so the fix is ready when the alarm rings
                 }
             }
@@ -387,6 +466,12 @@ class AlarmView extends WatchUi.View {
         walk.need = metres;
         stepGoal = metres == 0 ? NO_GPS_STEPS : metres * 3;
         buzz(now); // sound first: GPS can take its time
+        stepper = new Stepper();
+        try {
+            Sensor.registerSensorDataListener(method(:onMotion), {:period => 1, :accelerometer => {:enabled => true, :sampleRate => 25}});
+        } catch (e) {
+            // no live steps: the watch's own count still works
+        }
         if (metres > 0) {
             gps();
         } else {
@@ -404,6 +489,26 @@ class AlarmView extends WatchUi.View {
         }
         Position.enableLocationEvents(opts, method(:onFix));
         gpsOn = true;
+    }
+
+    function onMotion(data as Sensor.SensorData) as Void {
+        var a = data.accelerometerData;
+        if (a == null || a.x == null || a.y == null || a.z == null) {
+            return;
+        }
+        for (var i = 0; i < a.x.size(); i++) {
+            stepper.add(Math.sqrt(a.x[i] * a.x[i] + a.y[i] * a.y[i] + a.z[i] * a.z[i]));
+        }
+    }
+
+    // Steps to show, and to stop the alarm by. w: the watch's own count. The live count runs ahead of it, but can't reach
+    // the goal until the watch agrees you are walking: the alarm's own buzz shakes the sensor too.
+    function liveSteps(w) {
+        var n = stepper.count;
+        if (w < WALK_STEPS && n >= stepGoal) {
+            n = stepGoal - 1;
+        }
+        return n > w ? n : w;
     }
 
     // Steps since the alarm started, or null if the watch isn't counting.
@@ -463,6 +568,7 @@ class AlarmView extends WatchUi.View {
     function stop(walkedOff) {
         Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
         gpsOn = false;
+        Sensor.unregisterSensorDataListener();
         Application.Storage.setValue("done", ringing[1]);
         ringing = null;
         walk = null;
@@ -502,7 +608,7 @@ class AlarmView extends WatchUi.View {
         if (ringing != null) {
             var w = walked();
             var noGps = bySteps(now, w);
-            Looks.alarm(dc, Prayer.NAMES[ringing[0]].toUpper(), noGps ? w : walk.dist, noGps ? stepGoal : metres, noGps ? "STEPS" : "M",
+            Looks.alarm(dc, Prayer.NAMES[ringing[0]].toUpper(), noGps ? liveSteps(w) : walk.dist, noGps ? stepGoal : metres, noGps ? "STEPS" : "M",
                 walk.dist == null ? 0 : (now - fixAt > 5 ? 1 : 2), now - ringStart, clock(now));
             return;
         }
@@ -512,8 +618,12 @@ class AlarmView extends WatchUi.View {
             Looks.locating(dc, clock(now), now % 12);
             return;
         }
-        if (showWeek) {
+        if (page > 0) {
             var today = dayOf(win[1]); // the day of the prayer whose time it is: after midnight, Isha still belongs to yesterday
+            if (page == 1) {
+                Looks.day(dc, dayRows(now, today), win[0] == 0 ? 0 : win[0] + 1, Prayer.METHOD_NAMES[Application.Properties.getValue("Method")], clock(now));
+                return;
+            }
             Looks.week(dc, cells(now, today), today, liveStreak());
             return;
         }
@@ -540,8 +650,8 @@ class AlarmDelegate extends WatchUi.BehaviorDelegate {
     // Back can't silence a ringing alarm (only walking can), and closing the app needs a yes,
     // because a closed app can't ring.
     function onBack() as Boolean {
-        if (view.showWeek) {
-            return flip();
+        if (view.page != 0) {
+            return turn(-view.page);
         }
         if (view.ringing == null) {
             WatchUi.pushView(new WatchUi.Confirmation("Alarms only ring while this is open. Close?"),
@@ -550,17 +660,17 @@ class AlarmDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // DOWN or UP (or a swipe): the week, and back.
+    // DOWN or UP (or a swipe): the day's times, the week, and round again.
     function onNextPage() as Boolean {
-        return flip();
+        return turn(1);
     }
 
     function onPreviousPage() as Boolean {
-        return flip();
+        return turn(2);
     }
 
-    function flip() {
-        view.showWeek = !view.showWeek;
+    function turn(by) {
+        view.page = (view.page + by) % 3;
         WatchUi.requestUpdate();
         return true;
     }
@@ -585,7 +695,8 @@ class AlarmDelegate extends WatchUi.BehaviorDelegate {
             for (var i = 0; i < all.size(); i++) {
                 m.addItem(new WatchUi.MenuItem(all[i][1], all[i][2][Application.Properties.getValue(all[i][0])], i, null));
             }
-            WatchUi.pushView(m, new SettingsDelegate(), WatchUi.SLIDE_UP);
+            m.addItem(new WatchUi.MenuItem("Each prayer", "Alarm and minutes", -1, null));
+            WatchUi.pushView(m, new SettingsDelegate(view), WatchUi.SLIDE_UP);
         }
         return true;
     }
@@ -594,25 +705,108 @@ class AlarmDelegate extends WatchUi.BehaviorDelegate {
 // The watch's settings menu: [property, title, choices] for each line.
 function settings() {
     return [["Look", "Look", Looks.LOOK_NAMES], ["Reminders", "Reminders", Looks.STYLE_NAMES],
-        ["Sound", "Sound", SOUND_NAMES], ["Stop", "To stop it", STOP_NAMES]];
+        ["Sound", "Sound", SOUND_NAMES], ["Stop", "To stop it", STOP_NAMES],
+        ["Method", "Method", Prayer.METHOD_NAMES], ["Asr", "Asr", ["Standard", "Hanafi (later)"]]];
 }
 
 // Each press moves a setting on to its next choice.
 class SettingsDelegate extends WatchUi.Menu2InputDelegate {
-    function initialize() {
+    var view;
+    var id;
+    var v;
+
+    function initialize(vw) {
         Menu2InputDelegate.initialize();
+        view = vw;
+    }
+
+    function save() as Void {
+        Application.Properties.setValue(id, v);
     }
 
     function onSelect(item) as Void {
+        if (item.getId() == -1) {
+            var m = new WatchUi.Menu2({:title => "Each prayer"});
+            for (var k = 0; k < 5; k++) {
+                m.addItem(new WatchUi.MenuItem(Prayer.NAMES[k], view.about(k), k, null));
+            }
+            WatchUi.pushView(m, new PrayersDelegate(view), WatchUi.SLIDE_UP);
+            return;
+        }
         var s = settings()[item.getId() as Number];
-        var id = s[0];
+        id = s[0];
         var names = s[2];
-        var v = (Application.Properties.getValue(id) + 1) % names.size();
-        Application.Properties.setValue(id, v);
+        v = (Application.Properties.getValue(id) + 1) % names.size();
+        if (id.equals("Method") || id.equals("Asr")) {
+            view.retime(method(:save));
+        } else {
+            save();
+        }
         item.setSubLabel(names[v]);
         if (id.equals("Sound")) {
             playSound(v, 4, 0); // hear it as you choose
         }
+        WatchUi.requestUpdate();
+    }
+}
+
+// The five prayers, each with its own menu.
+class PrayersDelegate extends WatchUi.Menu2InputDelegate {
+    var view;
+
+    function initialize(v) {
+        Menu2InputDelegate.initialize();
+        view = v;
+    }
+
+    function onSelect(item) as Void {
+        var k = item.getId() as Number;
+        var m = new WatchUi.Menu2({:title => Prayer.NAMES[k]});
+        var names = ["Alarm on / off", "1 min later", "1 min earlier", "10 min later", "10 min earlier"];
+        for (var i = 0; i < 5; i++) {
+            m.addItem(new WatchUi.MenuItem(names[i], view.about(k), i, null));
+        }
+        WatchUi.pushView(m, new PrayerDelegate(view, k, m, item), WatchUi.SLIDE_UP);
+    }
+}
+
+// One prayer: its alarm switch and minute correction. Every line shows the result, so you can match your mosque's time.
+class PrayerDelegate extends WatchUi.Menu2InputDelegate {
+    var view;
+    var k;
+    var menu;
+    var parent; // this prayer's line in the menu before
+    var by = 0;
+
+    function initialize(v, prayer, m, item) {
+        Menu2InputDelegate.initialize();
+        view = v;
+        k = prayer;
+        menu = m;
+        parent = item;
+    }
+
+    function shift() as Void {
+        var a = Prayer.adjust();
+        var n = a[k] + by;
+        a[k] = n > 60 ? 60 : n < -60 ? -60 : n;
+        Application.Storage.setValue("adjust", a);
+    }
+
+    function onSelect(item) as Void {
+        var i = item.getId() as Number;
+        if (i == 0) {
+            var off = Application.Storage.getValue("off");
+            Application.Storage.setValue("off", (off == null ? 0 : off) ^ (1 << k));
+            view.refresh();
+        } else {
+            by = [1, -1, 10, -10][i - 1];
+            view.retime(method(:shift));
+        }
+        for (var j = 0; j < 5; j++) {
+            menu.getItem(j).setSubLabel(view.about(k));
+        }
+        parent.setSubLabel(view.about(k));
         WatchUi.requestUpdate();
     }
 }

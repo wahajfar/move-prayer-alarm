@@ -10,6 +10,10 @@ import Toybox.Time.Gregorian;
 (:background)
 module Prayer {
     const NAMES = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+    // Calculation methods: [Fajr angle, Isha angle], checked against api.aladhan.com. An Isha over 30 is minutes after Maghrib.
+    // Umm al-Qura's Isha is 120 minutes in Ramadan: use the minute correction then.
+    const METHOD_NAMES = ["ISNA", "Muslim World League", "Egypt", "Karachi", "Umm al-Qura", "Gulf", "Kuwait", "Qatar", "Singapore", "France (UOIF)"];
+    const METHODS = [[15, 15], [18, 17], [19.5, 17.5], [18, 18], [18.5, 90], [19.5, 90], [18, 17.5], [18, 90], [20, 18], [12, 12]];
     const DEG = 0.017453292519943295d;
     const RING_WINDOW = 3600; // an alarm you haven't walked off keeps going, and rings again when the app is reopened, for an hour
 
@@ -46,7 +50,7 @@ module Prayer {
         var sunrise = angleTime(d0, r, 0.833d, 6 / 24.0d, true);
         var sunset = angleTime(d0, r, 0.833d, 18 / 24.0d, false);
         var fajr = angleTime(d0, r, fajrAngle, 5 / 24.0d, true);
-        var isha = angleTime(d0, r, ishaAngle, 18 / 24.0d, false);
+        var isha = ishaAngle <= 30 ? angleTime(d0, r, ishaAngle, 18 / 24.0d, false) : sunset == null ? null : sunset + ishaAngle / 60.0d;
         var dhuhr = fix(12 - sun(d0 + 0.5d)[1], 24);
         var s = sun(d0 + 13 / 24.0d);
         var z = r > s[0] ? r - s[0] : s[0] - r;
@@ -91,20 +95,44 @@ module Prayer {
         return [last[0], last[1], end];
     }
 
-    // Same as find, over entries from..to-1 of times() only (5..6 is sunrise).
-    function scan(now, next, from, to) {
+    // times() for the calendar day starting at `midnight`, with your method and minute corrections. Null before the first location.
+    function on(midnight) {
         var loc = Application.Storage.getValue("loc") as Array?;
         if (loc == null) {
             return null;
         }
-        var fajrAngle = Application.Properties.getValue("FajrAngle");
-        var ishaAngle = Application.Properties.getValue("IshaAngle");
-        var asrFactor = Application.Properties.getValue("AsrHanafi") ? 2 : 1;
+        var m = METHODS[Application.Properties.getValue("Method")];
+        var t = times(loc[0], loc[1], midnight, m[0], m[1], Application.Properties.getValue("Asr") + 1);
+        for (var k = 0; k < 5; k++) {
+            if (t[k] != null) {
+                t[k] += adjust()[k] * 60;
+            }
+        }
+        return t;
+    }
+
+    // Minutes added to each prayer, to match your mosque.
+    function adjust() {
+        var a = Application.Storage.getValue("adjust") as Array?;
+        return a == null ? [0, 0, 0, 0, 0] : a;
+    }
+
+    // Whether prayer k rings. "off" has a bit for each prayer switched off.
+    function rings(k) {
+        var off = Application.Storage.getValue("off");
+        return off == null || ((off >> k) & 1) == 0;
+    }
+
+    // Same as find, over entries from..to-1 of times() only (5..6 is sunrise).
+    function scan(now, next, from, to) {
         var d = Gregorian.info(new Time.Moment(now), Time.FORMAT_SHORT);
         var midnight = Gregorian.moment({:year => d.year, :month => d.month, :day => d.day, :hour => 0, :minute => 0, :second => 0}).value();
         var best = null;
         for (var o = -1; o <= 1; o++) {
-            var t = times(loc[0], loc[1], midnight + o * 86400, fajrAngle, ishaAngle, asrFactor);
+            var t = on(midnight + o * 86400);
+            if (t == null) {
+                return null;
+            }
             for (var k = from; k < to; k++) {
                 var x = t[k];
                 if (x != null && (next ? x > now : x <= now) && (best == null || (next ? x < best[1] : x > best[1]))) {
@@ -115,10 +143,10 @@ module Prayer {
         return best;
     }
 
-    // True once the alarm for prayer p = [index, epoch] is over. A new location moves a prayer's time by a few seconds, so near counts.
+    // True once the alarm for prayer p = [index, epoch] is over, or if that prayer is switched off. A new location moves a prayer's time by a few seconds, so near counts.
     function isDone(p) {
         var done = Application.Storage.getValue("done");
-        return done != null && p[1] - done < 600 && done - p[1] < 600;
+        return !rings(p[0]) || done != null && p[1] - done < 600 && done - p[1] < 600;
     }
 
     // When the backup for a closed app should next wake up: at the next prayer, or, while an alarm is still owed

@@ -326,6 +326,45 @@ module Looks {
         under(dc, p, name, q, nextAt, p ? 0x8FD9B2 : c);
     }
 
+    // The day's prayers. list: [name, time, dot as in week() or null for sunrise, rings]. cur: the row whose time it is.
+    function day(dc, list, cur, method, time) {
+        begin(dc);
+        fill(dc, 0x07120E);
+        var mid = dc.getWidth() / 2;
+        var v = Graphics.TEXT_JUSTIFY_VCENTER;
+        var off = false;
+        clockAt(dc, time, 0x9AA4AE, 28);
+        for (var i = 0; i < list.size(); i++) {
+            var y = px(60 + i * 25);
+            var r = list[i];
+            if (i == cur) {
+                dc.setColor(0x12382A, Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(px(28), y - px(12), px(204), px(24), px(12));
+            }
+            if (r[2] != null) {
+                var full = r[2] == 1;
+                dc.setColor([0x2A4438, 0x3DDC97, 0x9A3636, 0xF2C14E][r[2]], Graphics.COLOR_TRANSPARENT);
+                if (full || r[2] == 0) {
+                    dc.fillCircle(px(44), y, px(full ? 5.5 : 2));
+                } else {
+                    dc.setPenWidth(px(1.5));
+                    dc.drawCircle(px(44), y, px(4.5));
+                    dc.setPenWidth(1);
+                }
+            }
+            off = off || !r[3];
+            dc.setColor(r[2] == null || !r[3] ? 0x6F8A7D : 0xF3F5F7, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(px(58), y, Graphics.FONT_TINY, r[0], Graphics.TEXT_JUSTIFY_LEFT | v);
+            dc.drawText(px(218), y, Graphics.FONT_TINY, r[1], Graphics.TEXT_JUSTIFY_RIGHT | v);
+        }
+        dc.setColor(0x7FB89B, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(mid, px(210), quoteFonts()[0], method, Graphics.TEXT_JUSTIFY_CENTER | v);
+        if (off) {
+            dc.setColor(0x6F8A7D, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(mid, px(226), quoteFonts()[1], "Grey: alarm off", Graphics.TEXT_JUSTIFY_CENTER | v);
+        }
+    }
+
     // The week (DOWN from the main screen): a column a day ending today, a row a prayer, and the streak above.
     // cells: 35 dots, column by column, Fajr first: 0 nothing to show, 1 prayed, 2 missed, 3 due now.
     // day: today's day number since 1970, for the weekday letters. n: prayers logged in a row.

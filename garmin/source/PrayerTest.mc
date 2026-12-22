@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.System;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.Test;
 import Toybox.Time;
 
@@ -100,6 +101,9 @@ function everyScreenDraws(logger as Test.Logger) as Boolean {
     Looks.alarm(dc, "MAGHRIB", 3.2d, 10, "M", 1, 8, "12:58");
     Looks.alarm(dc, "MAGHRIB", 12.0d, 10, "M", 2, 9, "12:58");
     Looks.alarm(dc, "MAGHRIB", 12, 30, "STEPS", 0, 95, "12:58");
+    var row = ["Maghrib", "12:58", 1, false];
+    Looks.day(dc, [["Fajr", "12:58", 2, true], ["Sunrise", "12:58", null, true], ["Dhuhr", "12:58", 3, true], ["Asr", "12:58", 0, true], row, row], 4, "Muslim World League", "12:58");
+    Test.assertMessage(dc.getTextWidthInPixels("Maghrib", Graphics.FONT_TINY) + dc.getTextWidthInPixels("12:58", Graphics.FONT_TINY) < w * 150 / 260, "a row of the day's times is too wide");
     Looks.week(dc, [1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 0, 0], 20808, 9999);
     Looks.alarm(dc, "MAGHRIB", 42.0d, 50, "M", 2, 9, "12:58");
     Looks.alarm(dc, "MAGHRIB", 120, 150, "STEPS", 0, 95, "12:58");
@@ -236,7 +240,7 @@ function settingsChangeTheAlarm(logger as Test.Logger) as Boolean {
     Test.assertMessage(noGps, "30 steps, no GPS turned GPS on");
     Test.assertMessage(silent, "Vibrate only played a tone");
     Test.assertMessage(stopped, "30 steps didn't stop a steps-only alarm");
-    Test.assertEqual(settings().size(), 4);
+    Test.assertEqual(settings().size(), 6);
     Test.assertMessage(SOUND_NAMES.size() == TONES.size() + 1 && TUNES.size() == TONES.size() - 2 && SOUND_NAMES[VIBE_ONLY].equals("Vibrate only"), "sound lists out of step");
     // Not played here one after another: tunes started back to back crash the simulator.
     return true;
@@ -271,6 +275,95 @@ function weekRemembersPrayers(logger as Test.Logger) as Boolean {
         Test.assertMessage(got[i] == want[i], "dot " + i + " was " + got[i] + ", not " + want[i]);
     }
     Test.assertMessage(later[0 * 5 + 1] == 1 && later[6 * 5 + 4] == 1 && later[3 * 5 + 0] == 2, "a week on, the log didn't slide");
+    return true;
+}
+
+// Fajr and Isha of each method in Mecca on 2026-12-19, from api.aladhan.com.
+(:test)
+function methodsMatchReference(logger as Test.Logger) as Boolean {
+    var want = [[1797648420, 1797695280], [1797647580, 1797695880], [1797647220, 1797696000], [1797647580, 1797696120], [1797647460, 1797696780],
+        [1797647220, 1797696780], [1797647580, 1797696000], [1797647580, 1797696780], [1797647040, 1797696120], [1797649260, 1797694500]];
+    Test.assert(Prayer.METHODS.size() == want.size() && Prayer.METHOD_NAMES.size() == want.size());
+    for (var i = 0; i < want.size(); i++) {
+        var t = Prayer.times(21.4225d, 39.8262d, 1797638400, Prayer.METHODS[i][0], Prayer.METHODS[i][1], 1);
+        var a = t[0] - want[i][0];
+        var b = t[4] - want[i][1];
+        Test.assertMessage(a < 90 && a > -90 && b < 90 && b > -90, Prayer.METHOD_NAMES[i] + " off by " + a + "s, " + b + "s");
+    }
+    return true;
+}
+
+// Corrections move a prayer without losing that it was logged or walked off, and a switched-off prayer doesn't ring.
+(:test)
+function eachPrayerItsOwnWay(logger as Test.Logger) as Boolean {
+    Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
+    Application.Storage.deleteValue("adjust");
+    Application.Storage.deleteValue("off");
+    var v = new AlarmView();
+    v.timer.stop();
+    var k = v.win[0];
+    var start = v.win[1];
+    Application.Storage.setValue("prayed", start);
+    Application.Storage.setValue("done", start);
+    var d = new PrayerDelegate(v, k, null, null);
+    d.by = -40;
+    v.retime(d.method(:shift));
+    var kept = v.same(v.prayed, start - 2400) && v.win[0] == k && v.win[1] == start - 2400;
+    var walked = Prayer.isDone([k, start - 2400]);
+    v.retime(d.method(:shift));
+    var most = Prayer.adjust()[k];
+    var rows = v.dayRows(Time.now().value(), v.dayOf(start));
+    Application.Storage.deleteValue("done");
+    Application.Storage.setValue("off", 1 << k);
+    var off = !Prayer.rings(k) && Prayer.rings((k + 1) % 5) && Prayer.isDone([k, start]);
+    var keys = ["adjust", "off", "prayed"];
+    for (var i = 0; i < 3; i++) {
+        Application.Storage.deleteValue(keys[i]); // before any assert: the simulator keeps storage between runs
+    }
+    if (v.ringing != null) {
+        v.stop(false);
+    }
+    v.timer.stop();
+    Test.assertMessage(kept, "a correction lost the logged prayer");
+    Test.assertMessage(walked, "a correction would ring a finished alarm again");
+    Test.assertEqual(most, -60);
+    Test.assert(rows.size() == 6 && rows[1][0].equals("Sunrise"));
+    Test.assertMessage(off, "switching one prayer off");
+    return true;
+}
+
+// Live steps: a walk is counted step by step, lying still, one arm move and a fast buzz are not, and the live count alone
+// can't stop the alarm until the watch's own count agrees.
+(:test)
+function everyStepCounts(logger as Test.Logger) as Boolean {
+    var s = new Stepper();
+    var half = 0;
+    for (var i = 0; i < 250; i++) { // 10 s of walking, 2 steps a second
+        s.add(1000 + 250 * Math.sin(i * 2 * Math.PI / 12.5));
+        if (i == 124) {
+            half = s.count;
+        }
+    }
+    Test.assertMessage(s.count >= 18 && s.count <= 21, "20 steps counted as " + s.count);
+    Test.assertMessage(half >= 8 && half <= 11, "10 steps counted as " + half);
+    s = new Stepper();
+    for (var i = 0; i < 250; i++) {
+        s.add(1000 + (i % 2 == 0 ? 120 : -120) + (i == 100 ? 900 : 0)); // the buzz, and one knock
+    }
+    Test.assertMessage(s.count == 0, "buzzing counted as " + s.count + " steps");
+    Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
+    var v = new AlarmView();
+    v.timer.stop();
+    v.stepGoal = 30;
+    v.stepper.count = 40;
+    Test.assertEqual(v.liveSteps(0), 29);
+    Test.assertEqual(v.liveSteps(5), 40);
+    v.stepper.count = 3;
+    Test.assertEqual(v.liveSteps(20), 20);
+    if (v.ringing != null) {
+        v.stop(false);
+        v.timer.stop();
+    }
     return true;
 }
 

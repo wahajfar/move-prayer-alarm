@@ -34,13 +34,24 @@
             <listEntry value="4">@Strings.StopSteps</listEntry>
         </settingConfig>
     </setting>
-    <setting propertyKey="@Properties.FajrAngle" title="@Strings.FajrAngleTitle">
-        <settingConfig type="numeric" min="10" max="20"/>
+    <setting propertyKey="@Properties.Method" title="@Strings.MethodTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Method0</listEntry>
+            <listEntry value="1">@Strings.Method1</listEntry>
+            <listEntry value="2">@Strings.Method2</listEntry>
+            <listEntry value="3">@Strings.Method3</listEntry>
+            <listEntry value="4">@Strings.Method4</listEntry>
+            <listEntry value="5">@Strings.Method5</listEntry>
+            <listEntry value="6">@Strings.Method6</listEntry>
+            <listEntry value="7">@Strings.Method7</listEntry>
+            <listEntry value="8">@Strings.Method8</listEntry>
+            <listEntry value="9">@Strings.Method9</listEntry>
+        </settingConfig>
     </setting>
-    <setting propertyKey="@Properties.IshaAngle" title="@Strings.IshaAngleTitle">
-        <settingConfig type="numeric" min="10" max="20"/>
-    </setting>
-    <setting propertyKey="@Properties.AsrHanafi" title="@Strings.AsrHanafiTitle">
-        <settingConfig type="boolean"/>
+    <setting propertyKey="@Properties.Asr" title="@Strings.AsrTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.Asr0</listEntry>
+            <listEntry value="1">@Strings.Asr1</listEntry>
+        </settingConfig>
     </setting>
 </settings>
