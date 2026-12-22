@@ -1,0 +1,13 @@
+# The Garmin signing key: whoever has it can publish updates as you
+garmin/key/
+*.der
+*.pem
+*.p12
+*.mobileprovision
+
+garmin/bin/
+xcuserdata/
+DerivedData/
+build/
+__pycache__/
+.DS_Store

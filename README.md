@@ -1,0 +1,67 @@
+# Prayer Alarm
+
+A prayer alarm for your watch that only stops once you get up and walk.
+
+At each of the five prayers it buzzes and sounds until you have walked 10 metres or taken 30 steps. After that it shows how much of the prayer's time is left, reminds you as it runs out, and keeps a streak and a 7-day view of the prayers you logged.
+
+Prayer times are worked out on the watch from its location. No account, no internet, no tracking.
+
+| | Garmin | Apple Watch |
+|---|---|---|
+| Status | Works on a Forerunner 265 | **New: not yet tested on a real watch** |
+| Devices | Forerunner 265, 265S | watchOS 10 or later |
+| Rings while the app is closed | No, Garmin doesn't allow it. It asks you to open the app instead | Yes, for the next prayer. Later prayers get a notification until you open the app again |
+| Can be silenced without walking | Only by closing the app from the watch's own controls | Apple's alert always has a Stop button. The app reminds you again after 5 and 10 minutes |
+| Stop rules | 10 m or 30 steps, 10 m, 20 m, 50 m, 30 steps | the same |
+| Looks | Sand ring, Horizon, Lantern, Eight-point star | one |
+
+Don't rely on it as your only alarm.
+
+## Garmin
+
+You need the [Connect IQ SDK](https://developer.garmin.com/connect-iq/sdk/) with the Forerunner 265 device files, and Java 17. `build.sh` is written for a Mac with Homebrew.
+
+Make your own signing key once, and keep it private:
+
+```sh
+cd garmin
+mkdir -p key
+openssl genrsa -out key/developer_key.pem 4096
+openssl pkcs8 -topk8 -inform PEM -outform DER -in key/developer_key.pem -out key/developer_key.der -nocrypt
+```
+
+Then:
+
+```sh
+./build.sh            # build bin/PrayerAlarm.prg
+./build.sh test       # run the tests in the simulator
+./build.sh install    # copy it to a watch on USB (needs: brew install libmtp)
+```
+
+For `install`, set the watch to System > USB Mode > MTP and replug it. Unplug it afterwards to load the app, which appears in the list under START.
+
+On the watch: START logs a prayer, DOWN shows the week, hold UP for settings.
+
+## Apple Watch
+
+You need a Mac with Xcode 16 or later.
+
+1. Open `apple-watch/PrayerAlarm.xcodeproj`.
+2. Under Signing & Capabilities, pick your team and change the bundle identifier to your own.
+3. Choose your watch or a simulator and press Run.
+
+Open the app at least once a day: Apple only lets it book the next alarm while it is open.
+
+`apple-watch/test.sh` checks the prayer times and walking rules without Xcode.
+
+## Prayer times
+
+The formulas are from [praytimes.org](https://praytimes.org), checked against [aladhan.com](https://aladhan.com/prayer-times-api). The defaults are ISNA (Fajr 15°, Isha 15°) with the standard Asr. You can change the angles and choose Hanafi Asr in the settings: in Garmin Connect for Garmin, on the watch for Apple. Compare them with your mosque's timetable first.
+
+The Quran and hadith reminders are short English renderings with their references. Corrections are welcome.
+
+## Licence
+
+[MIT](LICENSE). The small quote fonts in `garmin/resources/fonts` are made from [DejaVu Sans](https://dejavu-fonts.github.io/License.html), under its own free licence.
+
+Not affiliated with Garmin or Apple.

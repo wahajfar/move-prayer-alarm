@@ -1,0 +1,29 @@
+<strings>
+    <string id="AppName">Prayer Alarm</string>
+    <string id="FajrAngleTitle">Fajr angle (ISNA 15, MWL 18)</string>
+    <string id="IshaAngleTitle">Isha angle (ISNA 15, MWL 17)</string>
+    <string id="AsrHanafiTitle">Hanafi Asr (later Asr)</string>
+    <string id="LookTitle">Look</string>
+    <string id="LookRing">Sand ring</string>
+    <string id="LookHorizon">Horizon</string>
+    <string id="LookLantern">Lantern</string>
+    <string id="LookStar">Eight-point star</string>
+    <string id="RemindersTitle">Reminders</string>
+    <string id="StyleQuran">Quran &amp; hadith (hard-hitting)</string>
+    <string id="StyleGentle">Gentle</string>
+    <string id="StyleTime">Time only</string>
+    <string id="SoundTitle">Alarm sound</string>
+    <string id="SoundAthan">Athan tune + alarm tone</string>
+    <string id="SoundAthanOnly">Athan tune only</string>
+    <string id="SoundClassic">Classic (chirp + alarm tone)</string>
+    <string id="SoundAlarm">Alarm tone</string>
+    <string id="SoundBeep">Loud beep</string>
+    <string id="SoundCanary">Canary</string>
+    <string id="SoundVibe">Vibrate only</string>
+    <string id="StopTitle">To stop the alarm</string>
+    <string id="StopEither">Walk 10 m or 30 steps, whichever comes first</string>
+    <string id="Stop10">Walk 10 m (GPS decides; steps only if it has no signal)</string>
+    <string id="Stop20">Walk 20 m</string>
+    <string id="Stop50">Walk 50 m</string>
+    <string id="StopSteps">30 steps, no GPS (indoors, saves battery)</string>
+</strings>

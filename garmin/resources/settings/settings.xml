@@ -1,0 +1,46 @@
+<settings>
+    <setting propertyKey="@Properties.Look" title="@Strings.LookTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.LookRing</listEntry>
+            <listEntry value="1">@Strings.LookHorizon</listEntry>
+            <listEntry value="2">@Strings.LookLantern</listEntry>
+            <listEntry value="3">@Strings.LookStar</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Reminders" title="@Strings.RemindersTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.StyleQuran</listEntry>
+            <listEntry value="1">@Strings.StyleGentle</listEntry>
+            <listEntry value="2">@Strings.StyleTime</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Sound" title="@Strings.SoundTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.SoundAthan</listEntry>
+            <listEntry value="1">@Strings.SoundAthanOnly</listEntry>
+            <listEntry value="2">@Strings.SoundClassic</listEntry>
+            <listEntry value="3">@Strings.SoundAlarm</listEntry>
+            <listEntry value="4">@Strings.SoundBeep</listEntry>
+            <listEntry value="5">@Strings.SoundCanary</listEntry>
+            <listEntry value="6">@Strings.SoundVibe</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.Stop" title="@Strings.StopTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.StopEither</listEntry>
+            <listEntry value="1">@Strings.Stop10</listEntry>
+            <listEntry value="2">@Strings.Stop20</listEntry>
+            <listEntry value="3">@Strings.Stop50</listEntry>
+            <listEntry value="4">@Strings.StopSteps</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.FajrAngle" title="@Strings.FajrAngleTitle">
+        <settingConfig type="numeric" min="10" max="20"/>
+    </setting>
+    <setting propertyKey="@Properties.IshaAngle" title="@Strings.IshaAngleTitle">
+        <settingConfig type="numeric" min="10" max="20"/>
+    </setting>
+    <setting propertyKey="@Properties.AsrHanafi" title="@Strings.AsrHanafiTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>
