@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Prayer Alarm for the Forerunner 265.
+# Builds MOVE - Prayer Alarm for the Forerunner 265.
 #   ./build.sh        build bin/PrayerAlarm.prg (the file that goes on the watch)
 #   ./build.sh run    build, then open it in the simulator
 #   ./build.sh test   build the unit tests and run them in the simulator

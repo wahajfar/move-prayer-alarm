@@ -21,10 +21,14 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
     @Published private(set) var walk: Walk?
     @Published private(set) var log = PrayerLog()
     @Published private(set) var locationDenied = false
+    @Published private(set) var adjust: [Int]  // minutes added to each prayer
+    @Published private(set) var off: Set<Int>  // prayers that don't ring, by index
 
     private let store = UserDefaults.standard
     private let location = CLLocationManager()
     private let pedometer = CMPedometer()
+    private let motion = CMMotionManager()
+    private var stepper = StepCounter()
     private var session: WKExtendedRuntimeSession?
     private var booked: Prayer?      // the prayer the session is for
     private var timer: Timer?
@@ -33,8 +37,10 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
     private var active = false
 
     private override init() {
+        let saved = store.array(forKey: "adjust") as? [Int] ?? []
+        adjust = saved.count == 5 ? saved : [0, 0, 0, 0, 0]
+        off = Set(store.array(forKey: "off") as? [Int] ?? [])
         super.init()
-        store.register(defaults: ["fajrAngle": 15, "ishaAngle": 15])
         log.keys = Set(store.array(forKey: "prayed") as? [Int] ?? [])
         location.delegate = self
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
@@ -50,8 +56,21 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
 
     private var times: PrayerTimes? {
         guard let loc = store.array(forKey: "loc") as? [Double], loc.count == 2 else { return nil }
-        return PrayerTimes(lat: loc[0], lon: loc[1], fajrAngle: Double(store.integer(forKey: "fajrAngle")),
-                           ishaAngle: Double(store.integer(forKey: "ishaAngle")), hanafiAsr: store.bool(forKey: "hanafiAsr"))
+        let angles = (Method(rawValue: store.integer(forKey: "method")) ?? .isna).angles
+        return PrayerTimes(lat: loc[0], lon: loc[1], fajrAngle: angles.fajr, ishaAngle: angles.isha,
+                           hanafiAsr: store.bool(forKey: "hanafiAsr"), adjust: adjust)
+    }
+
+    /// Today's times for the list screen, with sunrise after Fajr.
+    var dayRows: [DayRow] {
+        guard let times, let w = window else { return [] }
+        let day = times.day(at: now), t = times.times(day: day)
+        var rows = (0..<5).map { i in
+            DayRow(name: Prayer.names[i], time: t[i], dot: log.dot(day * 5 + i, current: w.current.key, missed: stage == .missed),
+                   rings: !off.contains(i), current: w.current.key == day * 5 + i)
+        }
+        rows.insert(DayRow(name: "Sunrise", time: t[5], dot: nil, rings: true, current: false), at: 1)
+        return rows
     }
 
     // MARK: App life
@@ -79,6 +98,18 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         book()
     }
 
+    func setAdjust(_ i: Int, _ minutes: Int) {
+        adjust[i] = minutes
+        store.set(adjust, forKey: "adjust")
+        settingsChanged()
+    }
+
+    func setRings(_ i: Int, _ on: Bool) {
+        if on { off.remove(i) } else { off.insert(i) }
+        store.set(Array(off), forKey: "off")
+        settingsChanged()
+    }
+
     private func tick() {
         now = Date().timeIntervalSince1970
         guard let p = ringing else {
@@ -100,7 +131,7 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
     private func refresh(ahead: Double = 0) {
         now = Date().timeIntervalSince1970
         window = times?.window(at: now + ahead)
-        if ringing == nil, let p = window?.current, now < p.time + Self.ringWindow, store.object(forKey: "done") as? Int != p.key {
+        if ringing == nil, let p = window?.current, !off.contains(p.index), now < p.time + Self.ringWindow, store.object(forKey: "done") as? Int != p.key {
             ring(p)
         }
     }
@@ -118,6 +149,13 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
             guard let n = data?.numberOfSteps.intValue else { return }
             DispatchQueue.main.async { self?.walk?.steps = n }
         }
+        stepper = StepCounter()
+        motion.accelerometerUpdateInterval = 1 / StepCounter.rate
+        motion.startAccelerometerUpdates(to: .main) { [weak self] data, _ in
+            guard let self, let a = data?.acceleration else { return }
+            stepper.add((a.x * a.x + a.y * a.y + a.z * a.z).squareRoot())
+            if let live = walk?.live, live != stepper.count { walk?.live = stepper.count } // only on a step: each change redraws the screen
+        }
         if walk!.rule != .steps {
             location.desiredAccuracy = kCLLocationAccuracyBest
             location.startUpdatingLocation()
@@ -130,6 +168,7 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         ringing = nil
         walk = nil
         pedometer.stopUpdates()
+        motion.stopAccelerometerUpdates()
         location.stopUpdatingLocation()
         player?.stop()
         if session?.state == .running { session?.invalidate() }
@@ -147,13 +186,18 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
     // MARK: Ringing while the app is closed
 
     private func book() {
-        if active, session?.state != .running, let next = window?.next, booked != next {
-            session?.invalidate()
-            let s = WKExtendedRuntimeSession()
-            s.delegate = self
-            s.start(at: Date(timeIntervalSince1970: next.time))
-            session = s
+        let next = times?.prayers(around: now).first { $0.time > now && !off.contains($0.index) }
+        if active, session?.state != .running, booked != next {
+            let old = session
+            session = nil
             booked = next
+            old?.invalidate()
+            if let next {
+                let s = WKExtendedRuntimeSession()
+                s.delegate = self
+                s.start(at: Date(timeIntervalSince1970: next.time))
+                session = s
+            }
         }
         notifyLater()
     }
@@ -164,7 +208,7 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         guard let all = times?.prayers(around: now, days: 3) else { return }
         let done = store.object(forKey: "done") as? Int
         var requests: [UNNotificationRequest] = []
-        for p in all where p.key != done {
+        for p in all where p.key != done && !off.contains(p.index) {
             for wait in [0.0, 300, 600] where p.time + wait > now + 1 && !(wait == 0 && p == booked) {
                 let c = UNMutableNotificationContent()
                 c.title = "\(p.name) time"

@@ -18,6 +18,21 @@ for (n, c) in cases.enumerated() {
 }
 
 let mecca = cases[0].0
+// Fajr and Isha in Mecca for each method, from api.aladhan.com: the same values as the Garmin test.
+let methodTimes: [(Double, Double)] = [(1797648420, 1797695280), (1797647580, 1797695880), (1797647220, 1797696000), (1797647580, 1797696120),
+    (1797647460, 1797696780), (1797647220, 1797696780), (1797647580, 1797696000), (1797647580, 1797696780), (1797647040, 1797696120), (1797649260, 1797694500)]
+check(methodTimes.count == Method.allCases.count, "a reference for every method")
+for (m, want) in zip(Method.allCases, methodTimes) {
+    var p = mecca
+    (p.fajrAngle, p.ishaAngle) = m.angles
+    let t = p.times(day: 1797638400 / 86400)
+    check(abs(t[0]! - want.0) < 90 && abs(t[4]! - want.1) < 90, "\(m.title) times")
+}
+var moved = mecca
+moved.adjust = [-40, 0, 0, 0, 5]
+let plain = mecca.times(day: 20805), shifted = moved.times(day: 20805)
+check(zip(plain, shifted).map { $1! - $0! } == [-2400, 0, 0, 0, 300, 0], "a correction moves only its own prayer")
+
 let day = 1797552000 / 86400
 let fajr = mecca.window(at: 1797561986 + 600)!
 check(fajr.current.index == 0 && abs(fajr.end - 1797565932) < 90 && fajr.next.index == 1, "Fajr ends at sunrise")
@@ -50,6 +65,19 @@ check(!indoors.done(now: 2), "29 steps are not enough")
 indoors.steps = 30
 check(indoors.done(now: 2), "30 steps with no GPS start point stop it straight away")
 
+// Two steps a second for 10 s, 25 samples a second, after lying still with the alarm's fast shaking.
+var counter = StepCounter()
+for i in 0..<250 { counter.add(1 + (i % 2 == 0 ? 0.1 : -0.1)) }
+check(counter.count == 0, "shaking from the alarm is not a step")
+var climb: [Int] = []
+for i in 0..<250 { counter.add(1 + 0.25 * sin(2 * .pi * 2 * Double(i) / 25)); climb.append(counter.count) }
+check(abs(counter.count - 20) <= 1 && zip(climb, climb.dropFirst()).allSatisfy { $1 - $0 <= 3 }, "steps count one by one, got \(counter.count)")
+var ahead = Walk(rule: .steps, start: 0)
+ahead.live = 40
+check(ahead.count == 29 && !ahead.done(now: 2), "the live count alone can't stop it")
+ahead.steps = 5
+check(ahead.count == 40 && ahead.done(now: 2), "it can once the watch agrees you are walking")
+
 let asr = Prayer(index: 2, day: 100, time: 0)
 var log = PrayerLog(keys: [98 * 5 + 3, 99 * 5, 100 * 5, 100 * 5 + 1])
 check(log.streak(current: asr.key) == 2, "the open prayer doesn't end a streak")
@@ -57,6 +85,7 @@ log.keys.insert(asr.key)
 check(log.streak(current: asr.key) == 3 && log.streak(current: asr.key + 2) == 0, "a prayer passed unlogged ends it")
 log.keys.remove(asr.key)
 let week = log.week(current: asr, missed: false)
+check(log.dot(asr.key + 1, current: asr.key, missed: false) == .none, "a later prayer has no dot yet")
 check(week.count == 7 && week[4] == [.none, .none, .none, .prayed, .missed], "nothing before the first log is missed")
 check(week[5] == [.prayed, .missed, .missed, .missed, .missed] && week[6] == [.prayed, .prayed, .due, .none, .none], "the week's dots")
 for style in ReminderStyle.allCases { for p in 0..<5 { for s in 0..<6 { _ = style.line(p, Stage(rawValue: s)!) } } }

@@ -73,13 +73,13 @@ class WakeService extends System.ServiceDelegate {
 
     function onSleepTime() as Void {
         if (Prayer.rings(0)) {
-            ask("Prayer Alarm is closed", "Open it so Fajr can ring?");
+            ask("MOVE is closed", "Open it so Fajr can ring?");
         }
         Background.exit(null);
     }
 
     function onActivityCompleted(activity) as Void {
-        ask("Prayer Alarm is closed", "Reopen it so it can ring?");
+        ask("MOVE is closed", "Reopen it so it can ring?");
         Background.exit(null);
     }
 }

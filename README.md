@@ -1,4 +1,4 @@
-# Prayer Alarm
+# MOVE - Prayer Alarm
 
 A prayer alarm for your watch that only stops once you get up and walk.
 
@@ -22,7 +22,7 @@ Don't rely on it as your only alarm.
 Plug in your watch and paste this into an assistant that can run commands on your computer, such as Claude Code or Codex:
 
 ```text
-Install Prayer Alarm on my watch from https://github.com/wahajfar/prayer-alarm
+Install MOVE - Prayer Alarm on my watch from https://github.com/wahajfar/move-prayer-alarm
 Clone it, read AGENTS.md and follow it. Ask me before installing anything, and tell me when I need to do something on the watch.
 ```
 
@@ -63,13 +63,15 @@ You need a Mac with Xcode 16 or later.
 2. Under Signing & Capabilities, pick your team and change the bundle identifier to your own.
 3. Choose your watch or a simulator and press Run.
 
+Swipe up for the day's times, the week and the settings, where you can switch off a prayer's alarm and move its time.
+
 Open the app at least once a day: Apple only lets it book the next alarm while it is open.
 
 `apple-watch/test.sh` checks the prayer times and walking rules without Xcode.
 
 ## Prayer times
 
-The formulas are from [praytimes.org](https://praytimes.org), checked against [aladhan.com](https://aladhan.com/prayer-times-api). The defaults are ISNA (Fajr 15°, Isha 15°) with the standard Asr. On Garmin you can pick another method by name, on Apple Watch you set the angles, and both offer Hanafi Asr. The Umm al-Qura method doesn't add its extra 30 minutes to Isha in Ramadan. Compare them with your mosque's timetable first.
+The formulas are from [praytimes.org](https://praytimes.org), checked against [aladhan.com](https://aladhan.com/prayer-times-api). The defaults are ISNA (Fajr 15°, Isha 15°) with the standard Asr. The settings offer nine other methods by name, and Hanafi Asr. The Umm al-Qura method doesn't add its extra 30 minutes to Isha in Ramadan. Compare them with your mosque's timetable first.
 
 The Quran and hadith reminders are short English renderings with their references. Corrections are welcome.
 

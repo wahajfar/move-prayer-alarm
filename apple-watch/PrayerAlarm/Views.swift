@@ -109,7 +109,7 @@ struct AlarmView: View {
 
     var body: some View {
         let steps = walk.bySteps(now: now)
-        let have = steps ? Double(walk.steps ?? 0) : walk.metres
+        let have = steps ? Double(walk.count ?? 0) : walk.metres
         let goal = steps ? Double(walk.rule.steps) : walk.rule.metres
         ZStack {
             Color(hex: Int(now) % 2 == 0 ? 0x3A0B0B : 0x1C0606).ignoresSafeArea()
@@ -124,11 +124,51 @@ struct AlarmView: View {
                     Text("Finding GPS").font(.headline).foregroundStyle(Color(hex: 0xF2C14E)).padding(.top, 8)
                     Text("Go near a window").font(.caption2)
                 }
-                if walk.rule == .either, !steps, let n = walk.steps { Text("or \(n) of \(walk.rule.steps) steps").font(.caption2).opacity(0.8) }
+                if walk.rule == .either, !steps, let n = walk.count { Text("or \(n) of \(walk.rule.steps) steps").font(.caption2).opacity(0.8) }
             }
             .padding(.horizontal, 20)
         }
         .foregroundStyle(.white)
+    }
+}
+
+struct DayRow {
+    var name: String
+    var time: Double?
+    var dot: PrayerLog.Dot? // nil for sunrise
+    var rings: Bool
+    var current: Bool
+}
+
+/// The day's times. Grey: that prayer's alarm is off.
+struct DayView: View {
+    var rows: [DayRow]
+    var method: String
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ForEach(rows, id: \.name) { r in
+                HStack(spacing: 6) {
+                    ZStack { if let d = r.dot { DotView(dot: d) } }.frame(width: 13)
+                    Text(r.name)
+                    Spacer(minLength: 0)
+                    if let t = r.time { Text(Date(timeIntervalSince1970: t), style: .time).monospacedDigit() } else { Text("--") }
+                }
+                .font(.system(size: 13.5, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .foregroundStyle(r.dot == nil || !r.rings ? Color(hex: 0x8FA79B) : .white)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(r.current ? Color(hex: 0x12382A) : .clear, in: Capsule())
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(r.rings ? "" : "Alarm off")
+            }
+            Text(rows.allSatisfy(\.rings) ? method : "Grey: alarm off").font(.system(size: 11)).foregroundStyle(Color(hex: 0x7FB89B))
+                .lineLimit(1).minimumScaleFactor(0.7).padding(.top, 2)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(hex: 0x07120E).ignoresSafeArea())
     }
 }
 
@@ -155,7 +195,7 @@ struct WeekView: View {
                 ForEach(0..<5, id: \.self) { k in
                     GridRow {
                         Text(String(Prayer.names[k].prefix(1))).foregroundStyle(.gray)
-                        ForEach(0..<7, id: \.self) { c in dot(days[c][k], full: days[c].allSatisfy { $0 == .prayed }) }
+                        ForEach(0..<7, id: \.self) { c in DotView(dot: days[c][k], full: days[c].allSatisfy { $0 == .prayed }) }
                     }
                 }
             }
@@ -168,10 +208,15 @@ struct WeekView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(streak) prayers in a row. \(prayed) of \(due) prayed this week.")
     }
+}
 
-    @ViewBuilder private func dot(_ d: PrayerLog.Dot, full: Bool) -> some View {
+struct DotView: View {
+    var dot: PrayerLog.Dot
+    var full = false // all five prayed that day
+
+    var body: some View {
         Group {
-            switch d {
+            switch dot {
             case .prayed: Circle().fill(full ? Color.gold : .mint)
             case .missed: Circle().strokeBorder(Color(hex: 0xB04040), lineWidth: 1.5)
             case .due: Circle().strokeBorder(Color(hex: 0xF2C14E), lineWidth: 1.5)

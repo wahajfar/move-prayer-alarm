@@ -1,4 +1,4 @@
-# Installing Prayer Alarm for someone
+# Installing MOVE - Prayer Alarm for someone
 
 For AI coding assistants that can run commands on the person's computer. If you can't run commands, walk them through these steps instead.
 

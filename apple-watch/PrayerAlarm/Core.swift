@@ -12,13 +12,28 @@ struct Prayer: Equatable {
     var key: Int { day * 5 + index } // stays the same when a new location moves the time a little
 }
 
+/// Calculation methods, checked against api.aladhan.com. The raw values are saved in the settings.
+/// Umm al-Qura's Isha is 120 minutes in Ramadan: use the minute correction then.
+enum Method: Int, CaseIterable {
+    case isna, mwl, egypt, karachi, ummAlQura, gulf, kuwait, qatar, singapore, france
+
+    var title: String {
+        ["ISNA", "Muslim World League", "Egypt", "Karachi", "Umm al-Qura", "Gulf", "Kuwait", "Qatar", "Singapore", "France (UOIF)"][rawValue]
+    }
+    /// An Isha over 30 is minutes after Maghrib.
+    var angles: (fajr: Double, isha: Double) {
+        [(15, 15), (18, 17), (19.5, 17.5), (18, 18), (18.5, 90), (19.5, 90), (18, 17.5), (18, 90), (20, 18), (12, 12)][rawValue]
+    }
+}
+
 /// Prayer times worked out on the watch (praytimes.org formulas), no phone or internet needed.
 struct PrayerTimes {
     var lat: Double
     var lon: Double
     var fajrAngle = 15.0
-    var ishaAngle = 15.0
+    var ishaAngle = 15.0 // over 30: minutes after Maghrib
     var hanafiAsr = false
+    var adjust = [0, 0, 0, 0, 0] // minutes added to each prayer, to match your mosque
     var utcOffset = Double(TimeZone.current.secondsFromGMT())
 
     private static let deg = Double.pi / 180
@@ -52,7 +67,7 @@ struct PrayerTimes {
         let sunrise = angleTime(d0, 0.833, 6 / 24, before: true)
         let sunset = angleTime(d0, 0.833, 18 / 24, before: false)
         var fajr = angleTime(d0, fajrAngle, 5 / 24, before: true)
-        var isha = angleTime(d0, ishaAngle, 18 / 24, before: false)
+        var isha = ishaAngle <= 30 ? angleTime(d0, ishaAngle, 18 / 24, before: false) : sunset.map { $0 + ishaAngle / 60 }
         let dhuhr = Self.fix(12 - Self.sun(d0 + 0.5).eqt, 24)
         let z = abs(lat * Self.deg - Self.sun(d0 + 13 / 24).decl)
         let asr = angleTime(d0, -atan(1 / ((hanafiAsr ? 2 : 1) + tan(z))) / Self.deg, 13 / 24, before: false)
@@ -61,12 +76,17 @@ struct PrayerTimes {
             if fajr == nil || sunrise - fajr! > half { fajr = sunrise - half }
             if isha == nil || isha! - sunset > half { isha = sunset + half }
         }
-        return [fajr, dhuhr, asr, sunset, isha, sunrise].map { h in h.map { midnight + (($0 - lon / 15) * 3600).rounded(.towardZero) } }
+        return zip([fajr, dhuhr, asr, sunset, isha, sunrise], adjust + [0]).map { h, minutes in
+            h.map { midnight + (($0 - lon / 15) * 3600).rounded(.towardZero) + Double(minutes * 60) }
+        }
     }
+
+    /// The calendar day at `now`, in days since 1970.
+    func day(at now: Double) -> Int { Int(((now + utcOffset) / 86400).rounded(.down)) }
 
     /// Every prayer from the day before `now` to `days` days after it, in order.
     func prayers(around now: Double, days: Int = 1) -> [Prayer] {
-        let today = Int(((now + utcOffset) / 86400).rounded(.down))
+        let today = day(at: now)
         return (today - 1...today + days).flatMap { day in
             times(day: day).prefix(5).enumerated().compactMap { i, t in t.map { Prayer(index: i, day: day, time: $0) } }
         }.sorted { $0.time < $1.time }
@@ -106,6 +126,34 @@ enum StopRule: Int, CaseIterable {
     var steps: Int { [30, 30, 60, 150, 30][rawValue] }   // the fallback when GPS can't measure
 }
 
+/// Counts steps as they happen, from the accelerometer: the watch's own count arrives in batches.
+struct StepCounter {
+    static let rate = 25.0 // samples a second
+    private(set) var count = 0
+    private var run = 0             // steps in the current rhythm
+    private var gap = 99            // samples since the last step
+    private var up = false          // on the high side of a step
+    private var slow = 1.0          // average pull, about 1 G
+    private var fast = 1.0          // the pull with fast shaking, such as the alarm's own taps, smoothed out
+
+    /// One sample of total pull in G.
+    // shortcut: the 0.06 G bump that makes a step is not tuned on a real wrist; change it if walks count too low or high.
+    mutating func add(_ g: Double) {
+        slow += (g - slow) * 0.04
+        fast += (g - fast) * 0.35
+        gap += 1
+        if up {
+            up = fast > slow
+        } else if fast > slow + 0.06, gap >= 7 { // no two steps within 0.28 s
+            up = true
+            run = gap <= 38 ? run + 1 : 1 // 1.5 s without a step ends the rhythm
+            gap = 0
+            // One bump is just an arm moving. The third in rhythm is walking, and counts the two before it.
+            count += run == 3 ? 3 : (run > 3 ? 1 : 0)
+        }
+    }
+}
+
 /// Decides when you have walked off.
 struct Walk {
     static let settleFixes = 5   // skip the first GPS fixes: a fresh fix jumps around while it settles
@@ -116,7 +164,8 @@ struct Walk {
 
     let rule: StopRule
     let start: Double
-    var steps: Int?              // since the alarm started, nil when the watch isn't counting
+    var steps: Int?              // the watch's own count since the alarm started, nil when it isn't counting
+    var live = 0                 // StepCounter's count, ahead of the watch's own
     private(set) var metres: Double? // from the start point, nil until there is one
     private var fixes = 0, far = 0
     private var anchor = (lat: 0.0, lon: 0.0)
@@ -150,14 +199,21 @@ struct Walk {
     /// A fix too poor to use breaks a run of far ones.
     mutating func poorFix() { far = 0 }
 
+    /// The steps to show and go by. The live count can't finish the walk until the watch's own count agrees you are walking.
+    var count: Int? {
+        guard steps != nil || live > 0 else { return nil }
+        let own = steps ?? 0
+        return max(own, own < Self.minSteps ? min(live, rule.steps - 1) : live)
+    }
+
     /// Steps count instead of metres while GPS can't measure the walk: no start point yet, or the signal went.
     func bySteps(now: Double) -> Bool {
-        steps != nil && (rule == .steps || metres == nil || now - fixAt >= Self.noGpsSecs)
+        rule == .steps || count != nil && (metres == nil || now - fixAt >= Self.noGpsSecs)
     }
 
     func done(now: Double) -> Bool {
         if rule != .steps, far >= Self.farFixes, steps == nil || steps! >= Self.minSteps { return true }
-        guard let steps, steps >= rule.steps else { return false }
+        guard let count, count >= rule.steps else { return false }
         return rule == .either || bySteps(now: now)
     }
 }
@@ -175,17 +231,17 @@ struct PrayerLog {
         return n
     }
 
+    func dot(_ k: Int, current: Int, missed: Bool) -> Dot {
+        if keys.contains(k) { return .prayed }
+        if k == current && !missed { return .due }
+        return k >= keys.min() ?? Int.max && k <= current ? .missed : .none
+    }
+
     /// The week screen: 7 days ending with the current prayer's, 5 dots each, Fajr first.
     /// Time before the first prayer ever logged is left empty, not shown as missed.
     func week(current: Prayer, missed: Bool) -> [[Dot]] {
-        let since = keys.min() ?? Int.max
-        return (current.day - 6...current.day).map { day in
-            (0..<5).map { i in
-                let k = day * 5 + i
-                if keys.contains(k) { return .prayed }
-                if k == current.key && !missed { return .due }
-                return k >= since && k <= current.key ? .missed : .none
-            }
+        (current.day - 6...current.day).map { day in
+            (0..<5).map { dot(day * 5 + $0, current: current.key, missed: missed) }
         }
     }
 }
