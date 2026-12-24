@@ -308,7 +308,7 @@ function eachPrayerItsOwnWay(logger as Test.Logger) as Boolean {
     var d = new PrayerDelegate(v, k, null, null);
     d.by = -40;
     v.retime(d.method(:shift));
-    var kept = v.same(v.prayed, start - 2400) && v.win[0] == k && v.win[1] == start - 2400;
+    var kept = Prayer.same(v.prayed, start - 2400) && v.win[0] == k && v.win[1] == start - 2400;
     var walked = Prayer.isDone([k, start - 2400]);
     v.retime(d.method(:shift));
     var most = Prayer.adjust()[k];
@@ -339,7 +339,7 @@ function everyStepCounts(logger as Test.Logger) as Boolean {
     var s = new Stepper();
     var half = 0;
     for (var i = 0; i < 250; i++) { // 10 s of walking, 2 steps a second
-        s.add(1000 + 250 * Math.sin(i * 2 * Math.PI / 12.5));
+        s.add(1000 + 250 * Math.sin(i * 2 * Math.PI / 12.5), i * 40);
         if (i == 124) {
             half = s.count;
         }
@@ -348,9 +348,26 @@ function everyStepCounts(logger as Test.Logger) as Boolean {
     Test.assertMessage(half >= 8 && half <= 11, "10 steps counted as " + half);
     s = new Stepper();
     for (var i = 0; i < 250; i++) {
-        s.add(1000 + (i % 2 == 0 ? 120 : -120) + (i == 100 ? 900 : 0)); // the buzz, and one knock
+        s.add(1000 + (i % 2 == 0 ? 120 : -120) + (i == 100 ? 900 : 0), i * 40); // fast shaking, and one knock
     }
-    Test.assertMessage(s.count == 0, "buzzing counted as " + s.count + " steps");
+    Test.assertMessage(s.count == 0, "shaking counted as " + s.count + " steps");
+    // The alarm: a strong pulse every half second for 1.6 s, every 4 s, reaching the sensor 0.3 s late. Lying still, then walking.
+    s = new Stepper();
+    var still = 0;
+    for (var i = 0; i < 1000; i++) {
+        var at = i * 40;
+        if (i % 100 == 0 && !s.walking()) {
+            s.buzzAt = at;
+        }
+        var t = at - s.buzzAt - 300;
+        var pulse = t >= 0 && t < 1600 && t % 500 < 400 ? 600 : 0;
+        s.add(1000 + pulse + (i < 500 ? 0 : 250 * Math.sin(i * 2 * Math.PI / 12.5)), at);
+        if (i == 499) {
+            still = s.count;
+        }
+    }
+    Test.assertMessage(still == 0, "the buzz counted as " + still + " steps");
+    Test.assertMessage(s.count >= 32 && s.count <= 41, "40 steps under the alarm counted as " + s.count);
     Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
     var v = new AlarmView();
     v.timer.stop();
@@ -407,5 +424,22 @@ function streakCountsPrayersInARow(logger as Test.Logger) as Boolean {
         v.stop(false);
         v.timer.stop();
     }
+    return true;
+}
+
+// The glance draws at its real size, with and without a location, and the longest wait clears the streak.
+(:test)
+function glanceFits(logger as Test.Logger) as Boolean {
+    var w = System.getDeviceSettings().screenWidth * 66 / 100; // the strip both watches give it
+    var dc = Graphics.createBufferedBitmap({:width => w, :height => w * 43 / 100}).get().getDc();
+    Application.Storage.deleteValue("loc");
+    new PrayerGlance().onUpdate(dc);
+    Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
+    new PrayerGlance().onUpdate(dc);
+    Test.assertEqual(Prayer.short(86340), "23h 59m");
+    Test.assertEqual(Prayer.short(61), "2m");
+    var wide = dc.getTextWidthInPixels("in 23h 59m", Graphics.FONT_GLANCE);
+    var flame = Graphics.getFontHeight(Graphics.FONT_GLANCE) * 0.72 * 0.84 + Looks.px(4) + dc.getTextWidthInPixels("999", Graphics.FONT_GLANCE);
+    Test.assertMessage(wide < w * 0.82 - flame / 2 && w * 0.82 + flame / 2 <= w, "text " + wide + " px, streak " + flame + " px");
     return true;
 }

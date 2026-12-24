@@ -7,7 +7,7 @@ import Toybox.Time.Gregorian;
 
 // Prayer times worked out on the watch (praytimes.org formulas), no phone or internet needed.
 // When Fajr's or Isha's angle never happens (high latitude in summer) it falls back to the middle of the night.
-(:background)
+(:background, :glance)
 module Prayer {
     const NAMES = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
     // Calculation methods: [Fajr angle, Isha angle], checked against api.aladhan.com. An Isha over 30 is minutes after Maghrib.
@@ -109,6 +109,24 @@ module Prayer {
             }
         }
         return t;
+    }
+
+    // Two start times of the same prayer. A new location moves a prayer's time a little, so they are compared loosely.
+    function same(a, b) {
+        return a != null && b != null && a - b < 600 && b - a < 600;
+    }
+
+    // The streak to show now: it is over as soon as a prayer's time passed without being logged, not only at the next log.
+    // win: from window(). prayed: start of the last prayer logged. streak: prayers logged in a row, up to that one.
+    function liveStreak(win, prayed, streak) {
+        var prev = win == null ? null : find(win[1] - 1, false);
+        return win != null && (same(prayed, win[1]) || (prev != null && same(prayed, prev[1]))) ? streak : 0;
+    }
+
+    // "1h 40m". Rounds up, so it never shows 0m while time is left.
+    function short(secs) {
+        var m = (secs + 59) / 60;
+        return m >= 60 ? Lang.format("$1$h $2$m", [m / 60, m % 60]) : m + "m";
     }
 
     // Minutes added to each prayer, to match your mosque.

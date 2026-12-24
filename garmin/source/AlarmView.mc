@@ -35,6 +35,9 @@ const NO_GPS_STEPS = 30;  // ...this many steps stop a 10 m alarm instead, about
 // shortcut: pitched by ear on a computer, not on the watch's beeper; double every pitch if it comes out too quiet.
 const ATHAN = [[1175, 300, 1760, 1000, 1760, 250, 1865, 250, 1760, 800],
     [1760, 300, 2349, 1100, 2349, 200, 2489, 200, 2349, 200, 2093, 250, 1865, 250, 1760, 900]];
+// The buzz shakes the motion sensor at walking pace, so motion is ignored for this long from its start: the 1.6 s it lasts,
+// and some for the sensor's delay. It comes every 4 s, which leaves 2 s to notice three steps.
+const SHAKE_MS = 2000;
 const LOUD_SECS = 900;    // full alarm for 15 min, then one buzz every 30 s, so it can't drain the battery
 
 // Round `beat` of sound choice `snd`: its tune (athan phrase `phrase`, or its own) when it is the tune's turn, else its tone.
@@ -64,11 +67,23 @@ class Stepper {
     var gap = 99;    // samples since the last step
     var up = false;  // on the high side of a step
     var slow = null; // average pull, about 1 G
-    var fast = 0.0;  // the pull with fast shaking, such as the alarm's own buzz, smoothed out
+    var fast = 0.0;  // the pull with fast shaking smoothed out
+    var buzzAt = -SHAKE_MS; // when the alarm last buzzed, in ms
 
-    // One sample of total pull in milli-G, 25 a second.
+    // Three steps in rhythm, the last under 1.5 s ago.
+    function walking() {
+        return run >= 3 && gap <= 38;
+    }
+
+    // One sample of total pull in milli-G, 25 a second, taken at `at` ms.
     // shortcut: the 60 milli-G bump that makes a step is not tuned on a real wrist; change it if walks count too low or high.
-    function add(g) {
+    function add(g, at) {
+        if (at >= buzzAt && at - buzzAt < SHAKE_MS) {
+            run = 0;
+            gap = 99;
+            up = false;
+            return;
+        }
         if (slow == null) {
             slow = g;
             fast = g;
@@ -204,24 +219,17 @@ class AlarmView extends WatchUi.View {
         if (win == null) {
             return null;
         }
-        return same(prayed, win[1]) ? Looks.PRAYED : Looks.level(win[1], win[2], now);
-    }
-
-    // Two start times of the same prayer. A new location moves a prayer's time a little, so they are compared loosely.
-    function same(a, b) {
-        return a != null && b != null && a - b < 600 && b - a < 600;
+        return Prayer.same(prayed, win[1]) ? Looks.PRAYED : Looks.level(win[1], win[2], now);
     }
 
     // The streak once the prayer starting at `start` is logged: one more if the prayer before it was logged too, else 1.
     function streakAfter(start) {
         var prev = Prayer.find(start - 1, false);
-        return prev != null && same(prayed, prev[1]) ? streak + 1 : 1;
+        return prev != null && Prayer.same(prayed, prev[1]) ? streak + 1 : 1;
     }
 
-    // The streak to show now: it is over as soon as a prayer's time passed without being logged, not only at the next log.
     function liveStreak() {
-        var prev = win == null ? null : Prayer.find(win[1] - 1, false);
-        return win != null && (same(prayed, win[1]) || (prev != null && same(prayed, prev[1]))) ? streak : 0;
+        return Prayer.liveStreak(win, prayed, streak);
     }
 
     // A short buzz as each urgency level starts, then every 10 min in the warning and every 2 min in the last call.
@@ -250,7 +258,7 @@ class AlarmView extends WatchUi.View {
         for (var i = 0; i < 2; i++) {
             var t = Application.Storage.getValue(keys[i]);
             var p = t == null ? null : Prayer.find(t + 599, false);
-            was[i] = p != null && same(t, p[1]) ? p : null;
+            was[i] = p != null && Prayer.same(t, p[1]) ? p : null;
         }
         change.invoke();
         for (var i = 0; i < 2; i++) {
@@ -465,8 +473,8 @@ class AlarmView extends WatchUi.View {
         }
         walk.need = metres;
         stepGoal = metres == 0 ? NO_GPS_STEPS : metres * 3;
-        buzz(now); // sound first: GPS can take its time
         stepper = new Stepper();
+        buzz(now); // sound first: GPS can take its time
         try {
             Sensor.registerSensorDataListener(method(:onMotion), {:period => 1, :accelerometer => {:enabled => true, :sampleRate => 25}});
         } catch (e) {
@@ -496,13 +504,15 @@ class AlarmView extends WatchUi.View {
         if (a == null || a.x == null || a.y == null || a.z == null) {
             return;
         }
-        for (var i = 0; i < a.x.size(); i++) {
-            stepper.add(Math.sqrt(a.x[i] * a.x[i] + a.y[i] * a.y[i] + a.z[i] * a.z[i]));
+        var n = a.x.size();
+        var end = System.getTimer();
+        for (var i = 0; i < n; i++) {
+            stepper.add(Math.sqrt(a.x[i] * a.x[i] + a.y[i] * a.y[i] + a.z[i] * a.z[i]), end - (n - 1 - i) * 40);
         }
     }
 
     // Steps to show, and to stop the alarm by. w: the watch's own count. The live count runs ahead of it, but can't reach
-    // the goal until the watch agrees you are walking: the alarm's own buzz shakes the sensor too.
+    // the goal until the watch agrees you are walking.
     function liveSteps(w) {
         var n = stepper.count;
         if (w < WALK_STEPS && n >= stepGoal) {
@@ -525,7 +535,9 @@ class AlarmView extends WatchUi.View {
         buzzNext = now + (now - ringStart < LOUD_SECS ? 2 : 30);
         beat++;
         try {
-            if (Attention has :vibrate) {
+            // Every other round, and not while you walk, so your steps can be felt. The sound goes on.
+            if (Attention has :vibrate && (beat % 2 == 1 || now - ringStart >= LOUD_SECS) && !stepper.walking()) {
+                stepper.buzzAt = System.getTimer();
                 Attention.vibrate([new Attention.VibeProfile(100, 400), new Attention.VibeProfile(0, 100), new Attention.VibeProfile(100, 400),
                     new Attention.VibeProfile(0, 100), new Attention.VibeProfile(100, 600)]);
             }
@@ -628,8 +640,7 @@ class AlarmView extends WatchUi.View {
             return;
         }
         // The alarm can only ring while this app is open, so it doubles as your clock and stays on screen.
-        var m = (win[2] - now + 59) / 60; // round up, so it never shows 0m while time is left
-        var left = m >= 60 ? Lang.format("$1$h $2$m", [m / 60, m % 60]) : m + "m";
+        var left = Prayer.short(win[2] - now);
         var frac = st == Looks.MISSED ? 0 : (win[2] - now).toFloat() / (win[2] - win[1]);
         var nextAt = next == null ? null : Prayer.NAMES[next[0]].toUpper() + " AT " + clock(next[1]);
         var ln = muted();

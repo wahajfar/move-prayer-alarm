@@ -6,7 +6,7 @@ import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-(:background)
+(:background, :glance)
 class PrayerApp extends Application.AppBase {
     var view = null; // only set in the foreground; the background service runs its own copy of this class
 
@@ -22,6 +22,11 @@ class PrayerApp extends Application.AppBase {
         }
         view = new AlarmView();
         return [view, new AlarmDelegate(view)];
+    }
+
+    (:glance)
+    function getGlanceView() {
+        return [new PrayerGlance()];
     }
 
     function onStop(state) {

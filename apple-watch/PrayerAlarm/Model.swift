@@ -122,7 +122,11 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
             stop(walked: true)
         } else {
             beat += 1
-            if active, beat % 2 == 0, session?.state != .running { WKInterfaceDevice.current().play(.notification) }
+            // Not while you walk, so your steps can be felt. The sound goes on.
+            if active, beat % 3 == 0, session?.state != .running, !stepper.walking {
+                stepper.tapped()
+                WKInterfaceDevice.current().play(.notification)
+            }
             if active, beat % 5 == 1 { play(sound) }
         }
     }
@@ -231,7 +235,12 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
     func extendedRuntimeSessionDidStart(_ s: WKExtendedRuntimeSession) {
         refresh(ahead: 60)
         // Apple requires a haptic in every alarm session. Once walked off it slows to once a minute, until the app may end it.
-        s.notifyUser(hapticType: .notification) { [weak self] _ in self?.ringing == nil ? 60 : 3 }
+        s.notifyUser(hapticType: .notification) { [weak self] _ in
+            guard let self, ringing != nil else { return 60 }
+            let wait = stepper.walking ? 10.0 : 3 // fewer while you walk, so your steps can be felt
+            stepper.tapped()
+            return wait
+        }
     }
 
     func extendedRuntimeSessionWillExpire(_ s: WKExtendedRuntimeSession) {}

@@ -9,7 +9,7 @@ scenes = open(sys.argv[2]).read()
 W = int(sys.argv[4]) if len(sys.argv) > 4 else 416
 
 src = re.sub(r'^import .*$', '', src, flags=re.M)
-src = re.sub(r'^\(:\w+\)\s*$', '', src, flags=re.M)
+src = re.sub(r'^\s*\(:\w+\)', '', src, flags=re.M)
 m = re.search(r'module Looks \{', src)
 body = src[m.end():src.rstrip().rfind('}')]
 body = body.replace('dc has :setAntiAlias', 'true')

@@ -55,6 +55,8 @@ For `install`, set the watch to System > USB Mode > MTP and replug it. Unplug it
 
 On the watch: START logs a prayer, DOWN shows the day's times and then the week, hold UP for settings. Under Each prayer you can switch off a prayer's alarm and move its time by up to 60 minutes to match your mosque.
 
+The app also has a glance, in the list you scroll from the watch face: the next prayer, how long until it, and your streak. If it isn't there, add it at the end of that list. START on it opens the app.
+
 ## Apple Watch
 
 You need a Mac with Xcode 16 or later.

@@ -72,6 +72,18 @@ check(counter.count == 0, "shaking from the alarm is not a step")
 var climb: [Int] = []
 for i in 0..<250 { counter.add(1 + 0.25 * sin(2 * .pi * 2 * Double(i) / 25)); climb.append(counter.count) }
 check(abs(counter.count - 20) <= 1 && zip(climb, climb.dropFirst()).allSatisfy { $1 - $0 <= 3 }, "steps count one by one, got \(counter.count)")
+// The alarm's taps, three strong bumps at walking pace every 3 s, first lying still and then walking.
+var tappedCounter = StepCounter()
+var sinceTap = 0, still = 0
+for i in 0..<750 {
+    if i % 75 == 0, !tappedCounter.walking { tappedCounter.tapped(); sinceTap = 0 }
+    let tap = sinceTap < 28 && sinceTap % 10 < 6 ? 0.6 : 0
+    sinceTap += 1
+    tappedCounter.add(1 + tap + (i < 375 ? 0 : 0.25 * sin(2 * .pi * 2 * Double(i) / 25)))
+    if i == 374 { still = tappedCounter.count }
+}
+check(still == 0, "the alarm's taps counted as \(still) steps")
+check((24...31).contains(tappedCounter.count), "30 steps under the alarm counted as \(tappedCounter.count)")
 var ahead = Walk(rule: .steps, start: 0)
 ahead.live = 40
 check(ahead.count == 29 && !ahead.done(now: 2), "the live count alone can't stop it")

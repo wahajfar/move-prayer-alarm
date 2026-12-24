@@ -134,11 +134,23 @@ struct StepCounter {
     private var gap = 99            // samples since the last step
     private var up = false          // on the high side of a step
     private var slow = 1.0          // average pull, about 1 G
-    private var fast = 1.0          // the pull with fast shaking, such as the alarm's own taps, smoothed out
+    private var fast = 1.0          // the pull with fast shaking, smoothed out
+    private var skip = 0            // samples left to ignore
+
+    /// Three steps in rhythm, the last under 1.5 s ago.
+    var walking: Bool { run >= 3 && gap <= 38 }
+
+    /// The alarm is tapping the wrist: that shakes the sensor too, so ignore the next 1.2 s.
+    mutating func tapped() { skip = 30 }
 
     /// One sample of total pull in G.
     // shortcut: the 0.06 G bump that makes a step is not tuned on a real wrist; change it if walks count too low or high.
     mutating func add(_ g: Double) {
+        if skip > 0 {
+            skip -= 1
+            (run, gap, up) = (0, 99, false)
+            return
+        }
         slow += (g - slow) * 0.04
         fast += (g - fast) * 0.35
         gap += 1

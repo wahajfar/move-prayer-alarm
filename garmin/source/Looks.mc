@@ -22,7 +22,7 @@ module Looks {
     ];
     const GENTLE = ["Take your time.", "Half the window is gone.", "Don't let $1$ slip.", "Pray now. $1$ is almost gone.", "May Allah accept it.", null];
 
-    var s = 1.0;      // screen pixels per canvas unit
+    (:glance) var s = 1.0;      // screen pixels per canvas unit
     var small = null; // the three small quote fonts (tools/mkfont.py), loaded on first use
     var cut = false;  // set when a line had to be cut short with "..."; the tests check that none is
     var streak = 0;   // prayers logged in a row, set by the view; heads the prayed screens from 2 up
@@ -70,10 +70,11 @@ module Looks {
     }
 
     // The streak's flame, h pixels tall, centred on (x, y) in pixels; grey when there is no streak.
-    const FLAME = [0.08, -0.5, 0.16, -0.34, 0.3, -0.16, 0.4, 0.04, 0.42, 0.22, 0.34, 0.38, 0.2, 0.47, 0.0, 0.5, -0.2, 0.47, -0.34, 0.38,
+    (:glance) const FLAME = [0.08, -0.5, 0.16, -0.34, 0.3, -0.16, 0.4, 0.04, 0.42, 0.22, 0.34, 0.38, 0.2, 0.47, 0.0, 0.5, -0.2, 0.47, -0.34, 0.38,
         -0.42, 0.22, -0.4, 0.06, -0.32, -0.08, -0.26, -0.2, -0.2, -0.06, -0.12, -0.02, -0.06, -0.2, -0.02, -0.36];
-    const FLAME_CORE = [0.02, -0.04, 0.14, 0.12, 0.2, 0.28, 0.14, 0.42, 0.0, 0.47, -0.14, 0.42, -0.2, 0.28, -0.12, 0.12];
+    (:glance) const FLAME_CORE = [0.02, -0.04, 0.14, 0.12, 0.2, 0.28, 0.14, 0.42, 0.0, 0.47, -0.14, 0.42, -0.2, 0.28, -0.12, 0.12];
 
+    (:glance)
     function flame(dc, x, y, h, lit) {
         var shapes = [FLAME, FLAME_CORE];
         for (var j = 0; j < 2; j++) {
@@ -87,6 +88,7 @@ module Looks {
     }
 
     // A flame and the number n side by side, centred on (x, y) in pixels.
+    (:glance)
     function flameCount(dc, x, y, font, n, color) {
         var t = n.toString();
         var h = Graphics.getFontHeight(font) * 0.72;
@@ -416,6 +418,7 @@ module Looks {
 
     // ---- drawing helpers ----
 
+    (:glance)
     function px(v) {
         return (v * s + 0.5).toNumber();
     }
