@@ -11,8 +11,8 @@
 		<string>alarm</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Works out prayer times where you are, and checks that you walked away before the alarm stops. It stays on your watch.</string>
+	<string>Works out prayer times where you are. It stays on your watch.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Counts your steps while the alarm rings, so walking can stop it even without GPS.</string>
+	<string>Counts your steps while the alarm rings, so walking stops it.</string>
 </dict>
 </plist>

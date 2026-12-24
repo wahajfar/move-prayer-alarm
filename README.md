@@ -2,9 +2,9 @@
 
 A prayer alarm for your watch that only stops once you get up and walk.
 
-At each of the five prayers it buzzes and sounds until you have walked 10 metres or taken 30 steps. After that it shows how much of the prayer's time is left, reminds you as it runs out, and keeps a streak and a 7-day view of the prayers you logged.
+At each of the five prayers it buzzes and sounds until you have walked 30 steps, or up to 200 if you choose. After that it shows how much of the prayer's time is left, reminds you as it runs out, and keeps a streak and a 7-day view of the prayers you logged.
 
-Prayer times are worked out on the watch from its location. No account, no internet, no tracking.
+Prayer times are worked out on the watch from its location, which is all it uses location for. No account, no internet, no tracking.
 
 | | Garmin | Apple Watch |
 |---|---|---|
@@ -12,7 +12,7 @@ Prayer times are worked out on the watch from its location. No account, no inter
 | Devices | Forerunner 265, 265S | watchOS 10 or later |
 | Rings while the app is closed | No, Garmin doesn't allow it. It asks you to open the app instead | Yes, for the next prayer. Later prayers get a notification until you open the app again |
 | Can be silenced without walking | Only by closing the app from the watch's own controls | Apple's alert always has a Stop button. The app reminds you again after 5 and 10 minutes |
-| Stop rules | 10 m or 30 steps, 10 m, 20 m, 50 m, 30 steps | the same |
+| Steps to stop it | 30, 50, 100, 150 or 200 | the same |
 | Looks | Sand ring, Horizon, Lantern, Eight-point star | one |
 
 Don't rely on it as your only alarm.

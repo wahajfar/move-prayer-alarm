@@ -118,14 +118,6 @@ enum Stage: Int {
 }
 
 /// What stops the alarm. The raw values are saved in the settings.
-enum StopRule: Int, CaseIterable {
-    case either, walk10, walk20, walk50, steps
-
-    var title: String { ["10 m or 30 steps", "Walk 10 m", "Walk 20 m", "Walk 50 m", "30 steps, no GPS"][rawValue] }
-    var metres: Double { [10, 10, 20, 50, 0][rawValue] } // 0: steps only, GPS stays off
-    var steps: Int { [30, 30, 60, 150, 30][rawValue] }   // the fallback when GPS can't measure
-}
-
 /// Counts steps as they happen, from the accelerometer: the watch's own count arrives in batches.
 struct StepCounter {
     static let rate = 25.0 // samples a second
@@ -168,66 +160,20 @@ struct StepCounter {
 
 /// Decides when you have walked off.
 struct Walk {
-    static let settleFixes = 5   // skip the first GPS fixes: a fresh fix jumps around while it settles
-    static let anchorFixes = 3   // the next ones are averaged into where you started, so one bad fix can't set it
-    static let farFixes = 3      // fixes in a row past the distance, so one stray fix can't stop it
-    static let minSteps = 5      // GPS can drift 10 m while you lie still, your feet can't
-    static let noGpsSecs = 90.0  // the signal counts as gone after this long without a usable fix
+    static let goals = [30, 50, 100, 150, 200] // the choices in the settings
+    static let minSteps = 5      // the watch's own count must see this many before the live one can finish the walk
 
-    let rule: StopRule
-    let start: Double
-    var steps: Int?              // the watch's own count since the alarm started, nil when it isn't counting
+    let goal: Int
+    var steps: Int? = 0          // the watch's own count since the alarm started, nil when it can't count
     var live = 0                 // StepCounter's count, ahead of the watch's own
-    private(set) var metres: Double? // from the start point, nil until there is one
-    private var fixes = 0, far = 0
-    private var anchor = (lat: 0.0, lon: 0.0)
-    private var fixAt: Double
-
-    init(rule: StopRule, start: Double) {
-        self.rule = rule
-        self.start = start
-        fixAt = start
-    }
-
-    /// Feed a usable GPS fix, in degrees.
-    mutating func fix(lat: Double, lon: Double, now: Double) {
-        fixAt = now
-        fixes += 1
-        guard fixes > Self.settleFixes else { return }
-        if fixes <= Self.settleFixes + Self.anchorFixes {
-            anchor.lat += lat / Double(Self.anchorFixes)
-            anchor.lon += lon / Double(Self.anchorFixes)
-            if fixes == Self.settleFixes + Self.anchorFixes { metres = 0 }
-            return
-        }
-        // Flat-earth distance is exact enough over 50 m.
-        let rad = Double.pi / 180
-        let x = (lon - anchor.lon) * rad * cos((lat + anchor.lat) / 2 * rad)
-        let y = (lat - anchor.lat) * rad
-        metres = (x * x + y * y).squareRoot() * 6371000
-        far = metres! >= rule.metres ? far + 1 : 0
-    }
-
-    /// A fix too poor to use breaks a run of far ones.
-    mutating func poorFix() { far = 0 }
 
     /// The steps to show and go by. The live count can't finish the walk until the watch's own count agrees you are walking.
-    var count: Int? {
-        guard steps != nil || live > 0 else { return nil }
-        let own = steps ?? 0
-        return max(own, own < Self.minSteps ? min(live, rule.steps - 1) : live)
+    var count: Int {
+        guard let steps else { return live }
+        return max(steps, steps < Self.minSteps ? min(live, goal - 1) : live)
     }
 
-    /// Steps count instead of metres while GPS can't measure the walk: no start point yet, or the signal went.
-    func bySteps(now: Double) -> Bool {
-        rule == .steps || count != nil && (metres == nil || now - fixAt >= Self.noGpsSecs)
-    }
-
-    func done(now: Double) -> Bool {
-        if rule != .steps, far >= Self.farFixes, steps == nil || steps! >= Self.minSteps { return true }
-        guard let count, count >= rule.steps else { return false }
-        return rule == .either || bySteps(now: now)
-    }
+    var done: Bool { count >= goal }
 }
 
 /// The prayers logged as prayed, by Prayer.key.

@@ -118,7 +118,7 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         }
         if now >= p.time + Self.ringWindow {
             stop(walked: false) // an hour in: give up
-        } else if walk?.done(now: now) == true {
+        } else if walk?.done == true {
             stop(walked: true)
         } else {
             beat += 1
@@ -146,11 +146,11 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         ringing = p
         beat = 0
         let start = Date()
-        let rule = StopRule(rawValue: store.integer(forKey: "stop")) ?? .either
-        // Steps only, on a watch that can't count them, would never stop: let GPS do it.
-        walk = Walk(rule: rule == .steps && !CMPedometer.isStepCountingAvailable() ? .walk10 : rule, start: start.timeIntervalSince1970)
+        walk = Walk(goal: store.object(forKey: "steps") as? Int ?? Walk.goals[0])
+        if !CMPedometer.isStepCountingAvailable() { walk?.steps = nil }
+        // An error (motion access denied) gives nil: then the live count alone stops the alarm.
         pedometer.startUpdates(from: start) { [weak self] data, _ in
-            guard let n = data?.numberOfSteps.intValue else { return }
+            let n = data?.numberOfSteps.intValue
             DispatchQueue.main.async { self?.walk?.steps = n }
         }
         stepper = StepCounter()
@@ -159,10 +159,6 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
             guard let self, let a = data?.acceleration else { return }
             stepper.add((a.x * a.x + a.y * a.y + a.z * a.z).squareRoot())
             if let live = walk?.live, live != stepper.count { walk?.live = stepper.count } // only on a step: each change redraws the screen
-        }
-        if walk!.rule != .steps {
-            location.desiredAccuracy = kCLLocationAccuracyBest
-            location.startUpdatingLocation()
         }
     }
 
@@ -173,7 +169,6 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         walk = nil
         pedometer.stopUpdates()
         motion.stopAccelerometerUpdates()
-        location.stopUpdatingLocation()
         player?.stop()
         if session?.state == .running { session?.invalidate() }
         if walked { WKInterfaceDevice.current().play(.success) }
@@ -252,22 +247,14 @@ final class Model: NSObject, ObservableObject, CLLocationManagerDelegate, WKExte
         if error == nil { book() } else { notifyLater() } // without a session, a plain notification covers that prayer too
     }
 
-    // MARK: GPS
+    // MARK: Location, only for the prayer times
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let l = locations.last, l.horizontalAccuracy >= 0 else { return }
-        if ringing != nil {
-            guard l.timestamp.timeIntervalSince1970 >= walk?.start ?? 0 else { return } // an old, saved position
-            if l.horizontalAccuracy <= 25 {
-                walk?.fix(lat: l.coordinate.latitude, lon: l.coordinate.longitude, now: now)
-            } else {
-                walk?.poorFix()
-            }
-        } else {
-            store.set([l.coordinate.latitude, l.coordinate.longitude], forKey: "loc")
-            refresh()
-            book()
-        }
+        store.set([l.coordinate.latitude, l.coordinate.longitude], forKey: "loc")
+        guard ringing == nil else { return } // stop() does the rest
+        refresh()
+        book()
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}

@@ -43,28 +43,6 @@ for (left, want) in [(6480.0, Stage.calm), (3120, .nudge), (1440, .warning), (48
     check(Stage.of(start: 0, end: 12300, now: 12300 - left) == want, "urgency with \(left) s left")
 }
 
-// A walk of `m` metres north, after GPS has settled where you started.
-func walk(_ rule: StopRule, _ m: Double, steps: Int?, fixes: Int = 3) -> Walk {
-    var w = Walk(rule: rule, start: 0)
-    w.steps = steps
-    for _ in 0..<8 { w.fix(lat: 40, lon: 10, now: 1) }
-    for _ in 0..<fixes { w.fix(lat: 40 + m / 6371000 * 180 / .pi, lon: 10, now: 1) }
-    return w
-}
-check(walk(.walk10, 12, steps: 20).done(now: 2), "a 12 m walk stops it")
-check(!walk(.walk10, 12, steps: 0).done(now: 2), "GPS drift without steps doesn't")
-check(!walk(.walk10, 12, steps: 20, fixes: 2).done(now: 2), "two far fixes are not enough")
-check(!walk(.walk20, 12, steps: 20).done(now: 2), "12 m doesn't stop a 20 m alarm")
-check(!walk(.walk10, 0, steps: 40).done(now: 2), "steps alone don't stop it while GPS is measuring")
-check(walk(.walk10, 0, steps: 40).done(now: 100), "they do once the signal has gone")
-check(walk(.either, 0, steps: 30).done(now: 2), "either: 30 steps stop it even with GPS")
-var indoors = Walk(rule: .walk10, start: 0)
-check(!indoors.done(now: 500), "no GPS and no step count: keeps ringing")
-indoors.steps = 29
-check(!indoors.done(now: 2), "29 steps are not enough")
-indoors.steps = 30
-check(indoors.done(now: 2), "30 steps with no GPS start point stop it straight away")
-
 // Two steps a second for 10 s, 25 samples a second, after lying still with the alarm's fast shaking.
 var counter = StepCounter()
 for i in 0..<250 { counter.add(1 + (i % 2 == 0 ? 0.1 : -0.1)) }
@@ -84,11 +62,20 @@ for i in 0..<750 {
 }
 check(still == 0, "the alarm's taps counted as \(still) steps")
 check((24...31).contains(tappedCounter.count), "30 steps under the alarm counted as \(tappedCounter.count)")
-var ahead = Walk(rule: .steps, start: 0)
+var ahead = Walk(goal: 30)
 ahead.live = 40
-check(ahead.count == 29 && !ahead.done(now: 2), "the live count alone can't stop it")
+check(ahead.count == 29 && !ahead.done, "the live count alone can't stop it")
 ahead.steps = 5
-check(ahead.count == 40 && ahead.done(now: 2), "it can once the watch agrees you are walking")
+check(ahead.count == 40 && ahead.done, "it can once the watch agrees you are walking")
+ahead.steps = nil
+check(ahead.done, "or when the watch can't count")
+for goal in Walk.goals {
+    var w = Walk(goal: goal)
+    w.steps = goal - 1
+    check(!w.done, "one step short of \(goal) keeps ringing")
+    w.steps = goal
+    check(w.done, "\(goal) steps stop it")
+}
 
 let asr = Prayer(index: 2, day: 100, time: 0)
 var log = PrayerLog(keys: [98 * 5 + 3, 99 * 5, 100 * 5, 100 * 5 + 1])

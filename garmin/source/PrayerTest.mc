@@ -58,28 +58,6 @@ function urgencyLevels(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// GPS drifting 12 m while you lie still (no steps) must not stop the alarm; a real walk must, after FAR_FIXES fixes in a row.
-(:test)
-function onlyWalkingStopsTheAlarm(logger as Test.Logger) as Boolean {
-    var lat = 0.7d;
-    var m = 1 / 6371000.0d; // one metre north, in radians
-    var w = new Walk();
-    for (var i = 0; i < SETTLE_FIXES + ANCHOR_FIXES; i++) {
-        Test.assert(!w.fix([lat, 0.1d], 0));
-    }
-    for (var i = 0; i < 10; i++) {
-        Test.assertMessage(!w.fix([lat + 12 * m, 0.1d], 0), "stopped by drift alone");
-    }
-    Test.assert(!w.fix(null, 20));                  // a poor fix breaks the run
-    Test.assert(!w.fix([lat + 12 * m, 0.1d], 20));
-    Test.assert(!w.fix([lat + 9 * m, 0.1d], 20));   // so does stepping back inside 10 m
-    Test.assert(!w.fix([lat + 12 * m, 0.1d], 20));
-    Test.assert(!w.fix([lat + 12 * m, 0.1d], 20));
-    Test.assertMessage(w.fix([lat + 12 * m, 0.1d], 20), "a 12 m walk didn't stop it");
-    Test.assertMessage(w.dist > 11.9 && w.dist < 12.1, "distance was " + w.dist);
-    return true;
-}
-
 // Every screen draws without an error, and no reminder line is cut short, at every stage, for every prayer and style.
 (:test)
 function everyScreenDraws(logger as Test.Logger) as Boolean {
@@ -96,17 +74,13 @@ function everyScreenDraws(logger as Test.Logger) as Boolean {
         }
     }
     Looks.draw(dc, 2, 0, 3, 0.4, "1h 48m", ["Do Not Disturb is on. The alarm may stay silent.", "DND IS ON"], "ISHA AT 7:05", "5:30");
-    Looks.alarm(dc, "MAGHRIB", null, 10, "M", 0, 7, "12:58");
-    Looks.alarm(dc, "MAGHRIB", 6.4d, 10, "M", 2, 8, "12:58");
-    Looks.alarm(dc, "MAGHRIB", 3.2d, 10, "M", 1, 8, "12:58");
-    Looks.alarm(dc, "MAGHRIB", 12.0d, 10, "M", 2, 9, "12:58");
-    Looks.alarm(dc, "MAGHRIB", 12, 30, "STEPS", 0, 95, "12:58");
+    Looks.alarm(dc, "MAGHRIB", 0, 30, 7, "12:58");
+    Looks.alarm(dc, "MAGHRIB", 31, 30, 8, "12:58");
     var row = ["Maghrib", "12:58", 1, false];
     Looks.day(dc, [["Fajr", "12:58", 2, true], ["Sunrise", "12:58", null, true], ["Dhuhr", "12:58", 3, true], ["Asr", "12:58", 0, true], row, row], 4, "Muslim World League", "12:58");
     Test.assertMessage(dc.getTextWidthInPixels("Maghrib", Graphics.FONT_TINY) + dc.getTextWidthInPixels("12:58", Graphics.FONT_TINY) < w * 150 / 260, "a row of the day's times is too wide");
     Looks.week(dc, [1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 0, 0], 20808, 9999);
-    Looks.alarm(dc, "MAGHRIB", 42.0d, 50, "M", 2, 9, "12:58");
-    Looks.alarm(dc, "MAGHRIB", 120, 150, "STEPS", 0, 95, "12:58");
+    Looks.alarm(dc, "MAGHRIB", 188, 200, 95, "12:58");
     Looks.locating(dc, "12:58", 11);
     Test.assertMessage(!Looks.cut, "cut short on the alarm or warning screens");
     return true;
@@ -149,97 +123,65 @@ function backupKeepsAskingWhileOwed(logger as Test.Logger) as Boolean {
     return true;
 }
 
-// Battery: idle, the app wakes once a minute and 45 s before the next prayer, not every second; and a ringing alarm
-// nobody walks to for 15 min rests its GPS until steps start again.
+// Battery: idle, the app wakes once a minute and at the next prayer, not every second.
 (:test)
 function sleepsBetweenEvents(logger as Test.Logger) as Boolean {
     Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
     var v = new AlarmView();
     var now = Time.now().value();
     v.ring([0, now]);
-    v.tick();
-    Test.assert(v.gpsOn && v.pace(now) == 1);
-    v.movedAt = now - LOUD_SECS - 1;
-    v.tick();
-    Test.assertMessage(!v.gpsOn && v.ringing != null, "GPS should rest, the alarm should not");
-    v.steps0 -= WALK_STEPS; // as if you took 5 steps
-    v.tick();
-    Test.assertMessage(v.gpsOn, "steps should wake GPS");
+    Test.assertEqual(v.pace(now), 1);
     v.stop(true);
     v.ringing = null;
     v.next = [0, now + 1000];
     Test.assertEqual(v.pace(now), 60 - now % 60);
-    v.next = [0, now + 47];
+    v.next = [0, now + 2];
     Test.assertEqual(v.pace(now), 60 - now % 60 < 2 ? 60 - now % 60 : 2);
-    v.next = [0, now + 30];
+    v.next = [0, now];
     Test.assertEqual(v.pace(now), 1);
     v.timer.stop();
     return true;
 }
 
-// Indoors: with no GPS start point, 30 steps stop the alarm straight away. With one and a live signal, steps alone don't.
-(:test)
-function stepsStopItWithoutGps(logger as Test.Logger) as Boolean {
-    Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
-    Application.Properties.setValue("Stop", 1); // "Walk 10 m": GPS decides
-    var v = new AlarmView();
-    var now = Time.now().value();
-    v.ring([0, now]);
-    Application.Properties.setValue("Stop", 0); // the rule is fixed once it rings; back to the default for the other tests
-    v.steps0 -= NO_GPS_STEPS - 1;
-    v.tick();
-    Test.assertMessage(v.ringing != null && v.ringing[1] == now, "29 steps stopped it");
-    v.steps0 -= 1;
-    v.tick();
-    Test.assertMessage(v.ringing == null || v.ringing[1] != now, "30 steps with no GPS didn't stop it");
-    Application.Properties.setValue("Stop", 1);
-    v.ring([0, now]);
-    Application.Properties.setValue("Stop", 0);
-    v.walk.dist = 0.0; // GPS knows where you started and still has a signal
-    v.steps0 -= NO_GPS_STEPS;
-    v.tick();
-    Test.assertMessage(v.ringing != null && v.ringing[1] == now, "steps stopped it while GPS was measuring");
-    v.fixAt = now - NO_GPS_SECS; // the signal went
-    v.tick();
-    Test.assertMessage(v.ringing == null || v.ringing[1] != now, "30 steps after the signal went didn't stop it");
-    v.timer.stop();
-    return true;
-}
-
-// The settings change the alarm: the walk gets longer, "30 steps" never turns GPS on, "vibrate only" plays no tone.
+// Each choice sets its own number of steps: one fewer keeps it ringing, the last one stops it. Lying still, the watch's own
+// count can't stop it. "Vibrate only" plays no tone.
 (:test)
 function settingsChangeTheAlarm(logger as Test.Logger) as Boolean {
     Application.Storage.setValue("loc", [21.4225d, 39.8262d]);
     var v = new AlarmView();
     var now = Time.now().value();
-    v.ring([0, now]); // the default, "10 m or 30 steps"
-    v.walk.dist = 0.0; // GPS is measuring, and says you haven't moved
-    v.steps0 -= NO_GPS_STEPS;
-    v.tick();
-    var both = v.ringing == null || v.ringing[1] != now;
-    Application.Properties.setValue("Stop", 2);
-    v.ring([0, now]);
-    var far = v.walk.need == 20 && v.stepGoal == 60 && v.gpsOn;
-    v.stop(false);
-    Application.Properties.setValue("Stop", 4);
+    var bad = null;
     Application.Properties.setValue("Sound", VIBE_ONLY);
-    v.ring([0, now]);
-    var noGps = !v.gpsOn;
-    var silent = v.toneUntil == 0;
-    v.steps0 -= WALK_STEPS; // steps must not wake GPS
-    v.tick();
-    noGps = noGps && !v.gpsOn && v.ringing != null && v.ringing[1] == now;
-    v.steps0 -= NO_GPS_STEPS;
-    v.tick();
-    var stopped = v.ringing == null || v.ringing[1] != now;
+    for (var i = 0; i < STEP_GOALS.size(); i++) {
+        Application.Properties.setValue("Steps", i);
+        v.ring([0, now]);
+        if (!STEP_NAMES[i].equals(v.stepGoal + " steps") || v.toneUntil != 0) {
+            bad = "wrong goal or a tone for " + STEP_NAMES[i];
+        }
+        v.steps0 -= v.stepGoal;
+        v.tick();
+        if (v.ringing == null || v.ringing[1] != now) {
+            bad = "stopped while lying still";
+            continue;
+        }
+        v.stepper.count = v.stepGoal - 1;
+        v.steps0 += WALK_STEPS;
+        v.tick();
+        if (v.ringing == null || v.ringing[1] != now) {
+            bad = "one step short stopped it, " + STEP_NAMES[i];
+            continue;
+        }
+        v.stepper.count++;
+        v.tick();
+        if (v.ringing != null && v.ringing[1] == now) {
+            bad = STEP_NAMES[i] + " didn't stop it";
+            v.stop(false);
+        }
+    }
     v.timer.stop();
-    Application.Properties.setValue("Stop", 0); // back to the defaults before any assert: the simulator keeps settings between runs
+    Application.Properties.setValue("Steps", 0); // back to the defaults before any assert: the simulator keeps settings between runs
     Application.Properties.setValue("Sound", 0);
-    Test.assertMessage(both, "10 m or 30 steps: 30 steps didn't stop it");
-    Test.assertMessage(far, "Walk 20 m didn't set a 20 m walk");
-    Test.assertMessage(noGps, "30 steps, no GPS turned GPS on");
-    Test.assertMessage(silent, "Vibrate only played a tone");
-    Test.assertMessage(stopped, "30 steps didn't stop a steps-only alarm");
+    Test.assertMessage(bad == null, bad);
     Test.assertEqual(settings().size(), 6);
     Test.assertMessage(SOUND_NAMES.size() == TONES.size() + 1 && TUNES.size() == TONES.size() - 2 && SOUND_NAMES[VIBE_ONLY].equals("Vibrate only"), "sound lists out of step");
     // Not played here one after another: tunes started back to back crash the simulator.
@@ -372,11 +314,17 @@ function everyStepCounts(logger as Test.Logger) as Boolean {
     var v = new AlarmView();
     v.timer.stop();
     v.stepGoal = 30;
+    v.sensing = true;
     v.stepper.count = 40;
     Test.assertEqual(v.liveSteps(0), 29);
     Test.assertEqual(v.liveSteps(5), 40);
-    v.stepper.count = 3;
+    Test.assertEqual(v.liveSteps(null), 40); // the watch isn't counting
+    v.stepper.count = 6;
     Test.assertEqual(v.liveSteps(20), 20);
+    v.stepper.count = 0;
+    Test.assertEqual(v.liveSteps(20), 0); // the watch took the buzz for steps
+    v.sensing = false;
+    Test.assertEqual(v.liveSteps(20), 20); // no motion sensor
     if (v.ringing != null) {
         v.stop(false);
         v.timer.stop();

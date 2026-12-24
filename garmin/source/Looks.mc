@@ -127,32 +127,24 @@ module Looks {
         }
     }
 
-    // The alarm. The ring fills as you walk away and the alarm stops when it closes.
-    // have of goal: metres walked, or steps when there is no GPS (unit "M" or "STEPS"); have is null until GPS locks.
-    // gps: 0 searching, 1 signal lost, 2 locked. t: seconds it has rung, for the pulse.
-    function alarm(dc, name, have, goal, unit, gps, t, time) {
+    // The alarm. The ring fills as you walk and the alarm stops when it closes: have of goal steps.
+    // t: seconds it has rung, for the pulse.
+    function alarm(dc, name, have, goal, t, time) {
         begin(dc);
         var on = t % 2 == 0; // the screen pulses in step with the buzz
-        var there = have != null && have >= goal;
-        var c = there ? 0x3DDC97 : [0xF2C14E, 0xF28C28, 0xFF4D4D][gps];
+        var there = have >= goal;
         fill(dc, on ? 0x240808 : 0x140505);
         dc.setPenWidth(px(12));
         dc.setColor(on ? 0x6A1C1C : 0x3A1414, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(px(130), px(130), px(118));
-        dc.setColor(have == null ? c : 0x3DDC97, Graphics.COLOR_TRANSPARENT);
-        if (have == null) {
-            arc(dc, 118, (t * 45) % 360, 60); // a sweep while it looks for GPS
-        } else {
-            arc(dc, 118, 0, 360.0 * have / goal);
-        }
+        dc.setColor(0x3DDC97, Graphics.COLOR_TRANSPARENT);
+        arc(dc, 118, 0, 360.0 * have / goal);
         dc.setPenWidth(1);
         clockAt(dc, time, 0xC9A3A3, 32);
-        var sub = have == null ? "GO NEAR A WINDOW" : there ? "KEEP WALKING" : !unit.equals("M") ? "OF " + goal + " · NO GPS" : gps == 1 ? "WEAK GPS" : "OF " + goal + " M";
         rows(dc, 46, 220, 168, [[name, Graphics.FONT_MEDIUM, 0xFFFFFF],
-            ["WALK " + goal + " " + unit + (unit.equals("M") ? " TO STOP" : ""), Graphics.FONT_XTINY, 0xFFB4B4],
-            have == null ? ["FINDING GPS", Graphics.FONT_SMALL, c]
-                : [have.toNumber().toString(), Graphics.FONT_NUMBER_MILD, there ? c : gps == 1 && unit.equals("M") ? 0x8A939C : 0xFFFFFF],
-            [sub, Graphics.FONT_XTINY, c]]);
+            ["WALK TO STOP", Graphics.FONT_XTINY, 0xFFB4B4],
+            [have.toString(), Graphics.FONT_NUMBER_MILD, there ? 0x3DDC97 : 0xFFFFFF],
+            ["OF " + goal + " STEPS", Graphics.FONT_XTINY, there ? 0x3DDC97 : 0xFF4D4D]]);
     }
 
     // Before the first location: prayer times need to know roughly where you are. t counts seconds, for the sweep.

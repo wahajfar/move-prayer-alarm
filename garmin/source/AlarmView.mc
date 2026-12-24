@@ -12,9 +12,10 @@ import Toybox.Time.Gregorian;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
-// The choices on the settings menu (hold UP), in the order the "Stop" and "Sound" settings number them.
-const STOP_NAMES = ["10 m or 30 steps", "Walk 10 m", "Walk 20 m", "Walk 50 m", "30 steps, no GPS"];
-const STOP_M = [10, 10, 20, 50, 0]; // metres you must walk to stop the alarm; 0: steps only, GPS stays off
+// The choices on the settings menu (hold UP), in the order the "Steps" and "Sound" settings number them.
+const STEP_NAMES = ["30 steps", "50 steps", "100 steps", "150 steps", "200 steps"];
+const STEP_GOALS = [30, 50, 100, 150, 200];
+const WALK_STEPS = 5;     // steps the app's count and the watch's own must each see before the other one is believed
 const SOUND_NAMES = ["Athan + alarm", "Athan only", "Classic", "Alarm", "Loud beep", "Canary", "Vibrate only"];
 const TONES = [Attention.TONE_ALARM, Attention.TONE_ALARM, Attention.TONE_ALARM, Attention.TONE_ALARM, Attention.TONE_LOUD_BEEP, Attention.TONE_CANARY];
 const VIBE_ONLY = 6;
@@ -24,12 +25,6 @@ const TUNES = [[3800, 200, 4400, 200, 3800, 200, 4400, 300],
     [2700, 150, 3500, 150, 2700, 150, 3500, 150, 2700, 150, 3500, 150, 2700, 150, 3500, 300],
     [3200, 900],
     [3000, 60, 3500, 60, 4000, 60, 4500, 120, 3000, 60, 3500, 60, 4000, 60, 4500, 120, 3000, 60, 3500, 60, 4000, 60, 4500, 120]];
-const SETTLE_FIXES = 5;   // skip the first GPS fixes: a fresh fix jumps around while it settles
-const ANCHOR_FIXES = 3;   // the next ones are averaged into where you started, so one bad fix can't set it
-const FAR_FIXES = 3;      // fixes in a row past the distance, so one stray fix can't stop it
-const WALK_STEPS = 5;     // steps you must also have taken: GPS can drift 10 m while you lie still, your feet can't
-const NO_GPS_SECS = 90;   // with no GPS start point yet, or the signal gone for this long (indoors)...
-const NO_GPS_STEPS = 30;  // ...this many steps stop a 10 m alarm instead, about twice the distance (3 steps a metre for the longer walks)
 // The watch has a beeper, not a speaker, so it can't play a recorded athan. These are the nearest it gets: the rise-and-hold
 // shape of the opening "Allahu Akbar" as [pitch in Hz, length in ms], said twice, the second time higher, as the athan does.
 // shortcut: pitched by ear on a computer, not on the watch's beeper; double every pitch if it comes out too quiet.
@@ -103,73 +98,26 @@ class Stepper {
     }
 }
 
-// Decides when you have walked off. Apart from the view so the tests can feed it fixes.
-class Walk {
-    var fixes = 0;
-    var far = 0;
-    var anchor = null; // where you stood when the alarm started, radians
-    var dist = null;   // metres from the anchor, null until the anchor is set
-    var need = 10;     // metres to walk
-
-    // p: [lat, lon] in radians, or null for a fix too poor to use. steps: taken since the alarm started, null if unknown.
-    // True once you are `need` metres away.
-    function fix(p, steps) {
-        if (p == null) {
-            far = 0;
-            return false;
-        }
-        fixes++;
-        if (fixes <= SETTLE_FIXES) {
-            return false;
-        }
-        if (fixes <= SETTLE_FIXES + ANCHOR_FIXES) {
-            if (anchor == null) {
-                anchor = [0.0d, 0.0d];
-            }
-            anchor[0] += p[0] / ANCHOR_FIXES;
-            anchor[1] += p[1] / ANCHOR_FIXES;
-            if (fixes == SETTLE_FIXES + ANCHOR_FIXES) {
-                dist = 0.0;
-            }
-            return false;
-        }
-        // Flat-earth distance is exact enough over 10 m.
-        var x = (p[1] - anchor[1]) * Math.cos((p[0] + anchor[0]) / 2);
-        var y = p[0] - anchor[0];
-        dist = Math.sqrt(x * x + y * y) * 6371000;
-        far = dist >= need ? far + 1 : 0;
-        return far >= FAR_FIXES && (steps == null || steps >= WALK_STEPS);
-    }
-}
-
 class AlarmView extends WatchUi.View {
     var timer;
     var next = null;      // [index, epoch] of the next prayer
     var ringing = null;   // [index, epoch] of the prayer ringing now
     var ringStart = 0;
-    var walk = null;      // the walk-off check for the alarm ringing now
-    var fixAt = 0;        // when the last usable GPS fix came
     var steps0 = null;    // the watch's step count when the alarm started
     var buzzNext = 0;     // when to sound again
     var beat = 0;
     var litAt = 0;        // when the screen was last lit
-    var warm = false;     // GPS already switched on for the coming alarm
     var shownMin = 0;     // minute on screen, so the idle clock redraws once a minute
     var win = null;       // [index, start, end] of the prayer whose time it is
     var prayed = null;    // start of the last prayer logged with START
     var streak = 0;       // prayers logged in a row, up to that one
     var buzzLevel = 0;    // highest urgency already buzzed for this prayer
     var buzzAt = 0;
-    var gpsOn = false;
-    var movedAt = 0;      // when the step count last changed during this alarm
-    var seen = 0;         // the step count then
-    var restSteps = 0;    // the step count when GPS went to rest
     var toneUntil = 0;    // when the athan phrase playing now ends
     var phrase = 0;       // athan phrases played, to take the two in turn
-    var metres = 10;      // this alarm's rule: metres to walk, 0 for steps only
     var stepper = new Stepper();
-    var stepGoal = NO_GPS_STEPS; // steps that stop this alarm when GPS can't
-    var either = false;   // "10 m or 30 steps": the steps stop it even while GPS is measuring
+    var sensing = false;  // the motion sensor is feeding the stepper
+    var stepGoal = 30;    // steps that stop this alarm
     var page = 0;         // DOWN goes round: 0 the main screen, 1 the day's times, 2 the week
 
     function initialize() {
@@ -375,16 +323,12 @@ class AlarmView extends WatchUi.View {
     function tick() as Void {
         var now = Time.now().value();
         if (ringing != null) {
-            var w = walked();
             if (now >= ringing[1] + Prayer.RING_WINDOW) {
                 stop(false); // an hour in: give up, the reminder buzzes carry on
-            } else {
-                rest(now, w);
-                if (w != null && liveSteps(w) >= stepGoal && (either || bySteps(now, w))) {
-                    stop(true);
-                } else if (now >= buzzNext) {
-                    buzz(now);
-                }
+            } else if (liveSteps(walked()) >= stepGoal) {
+                stop(true);
+            } else if (now >= buzzNext) {
+                buzz(now);
             }
         } else if (next != null && now >= next[1]) {
             if (Prayer.rings(next[0])) {
@@ -392,12 +336,6 @@ class AlarmView extends WatchUi.View {
             }
             refresh();
         } else {
-            if (next != null && !warm && next[1] - now <= 45) {
-                warm = true;
-                if (Prayer.rings(next[0]) && STOP_M[Application.Properties.getValue("Stop")] > 0) {
-                    gps(); // a head start, so the fix is ready when the alarm rings
-                }
-            }
             nudge(now);
         }
         // Idle, the screen only changes once a minute: redraw then, to save battery while it stays open all day.
@@ -407,43 +345,17 @@ class AlarmView extends WatchUi.View {
         timer.start(method(:tick), pace(now) * 1000, false);
     }
 
-    // Seconds until the next tick. Idle, nothing changes until the minute turns or GPS warms up 45 s before the next prayer,
+    // Seconds until the next tick. Idle, nothing changes until the minute turns or the next prayer comes,
     // so the watch can sleep in between instead of waking every second, all day and night.
     function pace(now) {
         if (ringing != null || win == null) {
             return 1;
         }
         var s = 60 - now % 60;
-        if (next != null && next[1] - 45 - now < s) {
-            s = next[1] - 45 - now;
+        if (next != null && next[1] - now < s) {
+            s = next[1] - now;
         }
         return s < 1 ? 1 : s;
-    }
-
-    // GPS is the alarm's big battery cost. After 15 min with no steps (asleep, driving, watch on the desk) it rests,
-    // and starts again as soon as you walk.
-    function rest(now, w) {
-        if (w == null || metres == 0) {
-            return; // no step count to wake it by: GPS stays on. Steps only: it was never on
-        }
-        if (w != seen) {
-            seen = w;
-            movedAt = now;
-        }
-        if (gpsOn && now - movedAt >= LOUD_SECS) {
-            Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
-            gpsOn = false;
-            restSteps = w;
-        } else if (!gpsOn && (w - restSteps >= WALK_STEPS || w < restSteps)) {
-            fixAt = now; // GPS gets its 90 s again before steps alone may stop the alarm
-            gps();
-        }
-    }
-
-    // Steps count instead of metres while GPS can't measure the walk: it has no start point yet, or lost the signal.
-    // Not "no fix for 90 s" alone: indoors a stray weak fix kept restarting that clock, and the alarm could never be stopped.
-    function bySteps(now, w) {
-        return w != null && (metres == 0 || (gpsOn && (walk.dist == null || now - fixAt >= NO_GPS_SECS)));
     }
 
     function quiet() {
@@ -454,49 +366,22 @@ class AlarmView extends WatchUi.View {
         var now = Time.now().value();
         ringing = p;
         ringStart = now;
-        fixAt = now;
-        movedAt = now;
-        seen = 0;
         buzzLevel = 0;
         beat = 0;
         toneUntil = 0;
         phrase = 0;
         litAt = 0;
-        warm = false;
-        walk = new Walk();
         steps0 = ActivityMonitor.getInfo().steps;
-        var rule = Application.Properties.getValue("Stop");
-        either = rule == 0;
-        metres = STOP_M[rule];
-        if (metres == 0 && steps0 == null) {
-            metres = 10; // the watch isn't counting steps: only GPS can stop it
-        }
-        walk.need = metres;
-        stepGoal = metres == 0 ? NO_GPS_STEPS : metres * 3;
+        stepGoal = STEP_GOALS[Application.Properties.getValue("Steps")];
         stepper = new Stepper();
-        buzz(now); // sound first: GPS can take its time
+        buzz(now);
+        sensing = false;
         try {
             Sensor.registerSensorDataListener(method(:onMotion), {:period => 1, :accelerometer => {:enabled => true, :sampleRate => 25}});
+            sensing = true;
         } catch (e) {
             // no live steps: the watch's own count still works
         }
-        if (metres > 0) {
-            gps();
-        } else {
-            // Steps only. Off, in case it was warming up when the setting was changed.
-            Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
-            gpsOn = false;
-        }
-    }
-
-    function gps() {
-        var opts = {:acquisitionType => Position.LOCATION_CONTINUOUS};
-        // Every satellite system on both bands when the watch has them: steadier indoors and between buildings.
-        if (Position has :hasConfigurationSupport && Position.hasConfigurationSupport(Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5)) {
-            opts[:configuration] = Position.CONFIGURATION_GPS_GLONASS_GALILEO_BEIDOU_L1_L5;
-        }
-        Position.enableLocationEvents(opts, method(:onFix));
-        gpsOn = true;
     }
 
     function onMotion(data as Sensor.SensorData) as Void {
@@ -511,10 +396,14 @@ class AlarmView extends WatchUi.View {
         }
     }
 
-    // Steps to show, and to stop the alarm by. w: the watch's own count. The live count runs ahead of it, but can't reach
-    // the goal until the watch agrees you are walking.
+    // Steps to show, and to stop the alarm by. w: the watch's own count, null if it isn't counting. The live count runs ahead
+    // of it, but can't reach the goal until the watch agrees you are walking. Nor does the watch's count show until the live
+    // one agrees: it could take the buzz for steps.
     function liveSteps(w) {
         var n = stepper.count;
+        if (w == null || (sensing && n < WALK_STEPS)) {
+            return n;
+        }
         if (w < WALK_STEPS && n >= stepGoal) {
             n = stepGoal - 1;
         }
@@ -562,28 +451,11 @@ class AlarmView extends WatchUi.View {
         }
     }
 
-    function onFix(info as Position.Info) as Void {
-        if (ringing == null) {
-            return;
-        }
-        var ok = info.position != null && info.accuracy >= Position.QUALITY_USABLE;
-        if (ok) {
-            fixAt = Time.now().value();
-        }
-        if (walk.fix(ok ? info.position.toRadians() : null, walked())) {
-            Application.Storage.setValue("loc", info.position.toDegrees()); // a fresh location for the prayer times
-            stop(true);
-        }
-        WatchUi.requestUpdate();
-    }
-
     function stop(walkedOff) {
-        Position.enableLocationEvents(Position.LOCATION_DISABLE, null);
-        gpsOn = false;
         Sensor.unregisterSensorDataListener();
         Application.Storage.setValue("done", ringing[1]);
         ringing = null;
-        walk = null;
+        locate(); // left open for days, the app would miss that you travelled
         if (walkedOff && Attention has :playTone && !quiet()) {
             Attention.playTone(Attention.TONE_SUCCESS);
         }
@@ -618,10 +490,7 @@ class AlarmView extends WatchUi.View {
     function onUpdate(dc as Graphics.Dc) as Void {
         var now = Time.now().value();
         if (ringing != null) {
-            var w = walked();
-            var noGps = bySteps(now, w);
-            Looks.alarm(dc, Prayer.NAMES[ringing[0]].toUpper(), noGps ? liveSteps(w) : walk.dist, noGps ? stepGoal : metres, noGps ? "STEPS" : "M",
-                walk.dist == null ? 0 : (now - fixAt > 5 ? 1 : 2), now - ringStart, clock(now));
+            Looks.alarm(dc, Prayer.NAMES[ringing[0]].toUpper(), liveSteps(walked()), stepGoal, now - ringStart, clock(now));
             return;
         }
         shownMin = now / 60;
@@ -716,7 +585,7 @@ class AlarmDelegate extends WatchUi.BehaviorDelegate {
 // The watch's settings menu: [property, title, choices] for each line.
 function settings() {
     return [["Look", "Look", Looks.LOOK_NAMES], ["Reminders", "Reminders", Looks.STYLE_NAMES],
-        ["Sound", "Sound", SOUND_NAMES], ["Stop", "To stop it", STOP_NAMES],
+        ["Sound", "Sound", SOUND_NAMES], ["Steps", "To stop it", STEP_NAMES],
         ["Method", "Method", Prayer.METHOD_NAMES], ["Asr", "Asr", ["Standard", "Hanafi (later)"]]];
 }
 

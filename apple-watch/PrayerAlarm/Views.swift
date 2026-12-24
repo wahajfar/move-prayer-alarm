@@ -108,23 +108,14 @@ struct AlarmView: View {
     var now: Double
 
     var body: some View {
-        let steps = walk.bySteps(now: now)
-        let have = steps ? Double(walk.count ?? 0) : walk.metres
-        let goal = steps ? Double(walk.rule.steps) : walk.rule.metres
         ZStack {
             Color(hex: Int(now) % 2 == 0 ? 0x3A0B0B : 0x1C0606).ignoresSafeArea()
-            EdgeRing(share: (have ?? 0) / max(goal, 1), color: have == nil ? Color(hex: 0xF2C14E) : .mint)
+            EdgeRing(share: Double(walk.count) / Double(walk.goal), color: .mint)
             VStack(spacing: 2) {
                 Text(prayer.name).font(.title3.weight(.semibold))
                 Text("Walk to stop").font(.caption).foregroundStyle(Color(hex: 0xFFB4B4))
-                if let have {
-                    Text("\(Int(have))").font(.system(size: 46, weight: .semibold, design: .rounded)).monospacedDigit()
-                    Text("of \(Int(goal)) \(steps ? "steps" : "m")").font(.caption)
-                } else {
-                    Text("Finding GPS").font(.headline).foregroundStyle(Color(hex: 0xF2C14E)).padding(.top, 8)
-                    Text("Go near a window").font(.caption2)
-                }
-                if walk.rule == .either, !steps, let n = walk.count { Text("or \(n) of \(walk.rule.steps) steps").font(.caption2).opacity(0.8) }
+                Text("\(walk.count)").font(.system(size: 46, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text("of \(walk.goal) steps").font(.caption)
             }
             .padding(.horizontal, 20)
         }

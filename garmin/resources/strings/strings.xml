@@ -18,11 +18,11 @@
     <string id="SoundCanary">Canary</string>
     <string id="SoundVibe">Vibrate only</string>
     <string id="StopTitle">To stop the alarm</string>
-    <string id="StopEither">Walk 10 m or 30 steps, whichever comes first</string>
-    <string id="Stop10">Walk 10 m (GPS decides; steps only if it has no signal)</string>
-    <string id="Stop20">Walk 20 m</string>
-    <string id="Stop50">Walk 50 m</string>
-    <string id="StopSteps">30 steps, no GPS (indoors, saves battery)</string>
+    <string id="Steps30">Walk 30 steps</string>
+    <string id="Steps50">Walk 50 steps</string>
+    <string id="Steps100">Walk 100 steps</string>
+    <string id="Steps150">Walk 150 steps</string>
+    <string id="Steps200">Walk 200 steps</string>
     <string id="MethodTitle">Prayer time method</string>
     <string id="Method0">ISNA (Fajr 15, Isha 15)</string>
     <string id="Method1">Muslim World League (18, 17)</string>

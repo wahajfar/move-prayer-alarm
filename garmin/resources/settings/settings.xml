@@ -25,13 +25,13 @@
             <listEntry value="6">@Strings.SoundVibe</listEntry>
         </settingConfig>
     </setting>
-    <setting propertyKey="@Properties.Stop" title="@Strings.StopTitle">
+    <setting propertyKey="@Properties.Steps" title="@Strings.StopTitle">
         <settingConfig type="list">
-            <listEntry value="0">@Strings.StopEither</listEntry>
-            <listEntry value="1">@Strings.Stop10</listEntry>
-            <listEntry value="2">@Strings.Stop20</listEntry>
-            <listEntry value="3">@Strings.Stop50</listEntry>
-            <listEntry value="4">@Strings.StopSteps</listEntry>
+            <listEntry value="0">@Strings.Steps30</listEntry>
+            <listEntry value="1">@Strings.Steps50</listEntry>
+            <listEntry value="2">@Strings.Steps100</listEntry>
+            <listEntry value="3">@Strings.Steps150</listEntry>
+            <listEntry value="4">@Strings.Steps200</listEntry>
         </settingConfig>
     </setting>
     <setting propertyKey="@Properties.Method" title="@Strings.MethodTitle">

@@ -61,7 +61,7 @@ struct RootView: View {
 
 struct SettingsView: View {
     @ObservedObject var model: Model
-    @AppStorage("stop") private var stop = 0
+    @AppStorage("steps") private var steps = Walk.goals[0]
     @AppStorage("sound") private var sound = 0
     @AppStorage("reminders") private var reminders = 0
     @AppStorage("method") private var method = 0
@@ -70,7 +70,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("To stop it", selection: $stop) { ForEach(StopRule.allCases, id: \.rawValue) { Text($0.title) } }
+                Picker("To stop it", selection: $steps) { ForEach(Walk.goals, id: \.self) { Text("\($0) steps") } }
                 Picker("Sound", selection: $sound) { ForEach(Sound.allCases, id: \.rawValue) { Text($0.title) } }
                 Picker("Reminders", selection: $reminders) { ForEach(ReminderStyle.allCases, id: \.rawValue) { Text($0.title) } }
                 Section("Prayer times") {

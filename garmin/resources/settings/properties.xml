@@ -2,7 +2,7 @@
     <property id="Look" type="number">0</property>
     <property id="Reminders" type="number">0</property>
     <property id="Sound" type="number">0</property>
-    <property id="Stop" type="number">0</property>
+    <property id="Steps" type="number">0</property>
     <property id="Method" type="number">0</property>
     <property id="Asr" type="number">0</property>
 </properties>
